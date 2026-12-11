@@ -4,6 +4,40 @@ A policy gate and approval runtime for AI agent tool calls. An agent proposes a 
 
 The agents in this repo are **scripted** (`src/scenarios.mjs`), not language models. The product is the gate. A model-driven planner would implement the same `next({ input, history })` interface; that is not built yet. The world (files, outbox, refund ledger, commands) is simulated: nothing sends email, moves money or runs a shell.
 
+Live site: [agentgate-lake.vercel.app](https://agentgate-lake.vercel.app). The landing page's live gate runs on a stateless API; the dashboard's backend is on a free Render server, so it can take about 30 seconds to wake up.
+
+## At a glance
+
+**Why it is hard.** An AI agent that can call tools can be tricked by text it reads (prompt injection), can split one large action into many small ones to slip under a limit, and can retry after a crash and repeat a side effect. The gate has to judge exactly the call that will run, make approvals impossible to reuse or self-grant, and keep a history that shows if anyone edited it.
+
+**Measured results** (run them yourself):
+
+| Check | Result | Command |
+|---|---|---|
+| Adversarial suite: 44 attacks across paths, shell, email, money and tools | 37 denied, 7 held for a human, 0 executed | `npm run adversarial` |
+| Legitimate calls in the same suite | 12: 11 allowed, 1 held by design, 0 wrongly denied | `npm run adversarial` |
+| Cases matching their required outcome | 56 of 56 | `npm run adversarial` |
+| Test suite | 85 tests: 83 pass anywhere, 2 more run against Postgres | `npm test` |
+| Test strength | 15 hand-applied bugs (for example removing the same-actor check); each made at least one test fail | see Test strength below |
+
+`npm test` includes the adversarial suite and fails if any case ends differently than required, an attack has a side effect, or a legitimate call is denied.
+
+**Honest limits.** I wrote both the policy and the attacks, so the suite shows the gate does what the policy says against cases I thought of. The agents in the suite are scripted, so nothing here measures how often a real model falls for prompt injection. Secret detection is regex-based.
+
+## How it works
+
+```mermaid
+flowchart LR
+  A[Agent proposes a tool call] --> B[Validate and canonicalise\npaths, URL-decoding, case]
+  B --> C[Policy engine\ndefault deny]
+  C -->|deny| D[Denied, logged]
+  C -->|allow| G[Execute once\nidempotency key]
+  C -->|hold| E[Approval queue\nbound to call hash, expires]
+  E -->|different person approves| F[Re-check policy]
+  F --> G
+  B & C & E & G --> L[(Hash-chained event log)]
+```
+
 ## Run it
 
 ```bash
@@ -11,7 +45,7 @@ npm install
 npm start                 # http://localhost:4200, in-memory store; the first visit creates the administrator
 DATABASE_URL=postgres://... npm start   # durable runs, accounts and sessions in Postgres
 AUTH=off npm start        # local demo only: no sign-in, anyone can approve
-npm test                  # 75 tests (plus the Postgres store tests when TEST_DATABASE_URL is set)
+npm test                  # 83 tests (plus 2 Postgres store tests when TEST_DATABASE_URL is set)
 npm run adversarial       # prints the table below
 ```
 
