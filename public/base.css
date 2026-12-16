@@ -2,13 +2,13 @@
    green and red appear only for allow and deny. No inline styles anywhere: the CSP forbids them. */
 :root{color-scheme:dark;
 --bg:#0c0c0a;--panel:#141411;--panel2:#1b1b17;--raise:#22211c;--line:#2b2a24;--line2:#3d3c33;
---ink:#f3f1e8;--mute:#aaa798;--faint:#79766b;
+--ink:#f3f1e8;--mute:#aaa798;--faint:#827f73;
 --allow:#35d682;--allow-soft:rgba(53,214,130,.13);--hold:#ffd21f;--hold-ink:#ffd21f;--hold-soft:rgba(255,210,31,.13);--on-hold:#171200;--deny:#ff5443;--deny-soft:rgba(255,84,67,.14);
 --display:'Big Shoulders Display','Arial Narrow',Impact,sans-serif;--sans:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif;--mono:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
 --tape:repeating-linear-gradient(-45deg,var(--hold) 0 9px,var(--bg) 9px 18px)}
 :root[data-theme=light]{color-scheme:light;
 --bg:#ecebe3;--panel:#f7f6f0;--panel2:#e3e0d5;--raise:#fffefa;--line:#d4d1c3;--line2:#b9b5a4;
---ink:#14130f;--mute:#57544a;--faint:#8a867a;
+--ink:#14130f;--mute:#57544a;--faint:#6d695f;
 --allow:#0b7a45;--allow-soft:rgba(11,122,69,.11);--hold:#ffcc00;--hold-ink:#6b4f00;--hold-soft:rgba(255,204,0,.2);--on-hold:#171200;--deny:#c22f1e;--deny-soft:rgba(194,47,30,.1)}
 *{box-sizing:border-box}
 html{background:var(--bg);scroll-behavior:smooth}
