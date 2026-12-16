@@ -30,7 +30,7 @@ background-image:radial-gradient(circle at 50% 20%,var(--deny) 0 3.6px,transpare
 :root[data-theme=light] .mark{background-color:#14130f}
 .word{font:800 22px/1 var(--display);letter-spacing:.02em;text-transform:uppercase}
 /* buttons */
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 15px;border-radius:4px;border:1.5px solid var(--line2);background:var(--raise);font-weight:600;font-size:14px;cursor:pointer;text-decoration:none;white-space:nowrap;transition:border-color .12s,background .12s,transform .08s}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 15px;border-radius:4px;border:1.5px solid var(--line2);background:var(--raise);font-weight:600;font-size:14px;cursor:pointer;text-decoration:none;white-space:nowrap;transition:border-color .12s,background .12s,transform 0.12s}
 .btn:hover{border-color:var(--ink)}.btn:active{transform:translateY(1px)}.btn:disabled{opacity:.4;cursor:not-allowed}.btn:disabled:hover{border-color:var(--line2)}
 .btn.primary{background:var(--hold);border-color:var(--hold);color:var(--on-hold)}.btn.primary:hover{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 .btn.ok{background:var(--allow);border-color:var(--allow);color:#03140b}.btn.ok:hover{filter:brightness(1.1)}
@@ -66,10 +66,10 @@ button.car{cursor:pointer}button.car:hover{border-color:var(--ink)}
 .coupling.after{opacity:.35}
 
 /* motion: cars couple in one after another; a failed check snaps at the broken car and dims what follows */
-.train.go.run .car,.train.go.run .coupling{animation:car-in .42s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i)*70ms)}
+.train.go.run .car,.train.go.run .coupling{animation:car-in 0.5s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i)*70ms)}
 .train.go.chk .car:not(.after):not(.broken),.train.go.chk .coupling:not(.after):not(.cut){animation:chk .5s ease both;animation-delay:calc(var(--i)*90ms)}
-.train.go.chk .car.broken{animation:snap .6s cubic-bezier(.3,1.6,.5,1) both;animation-delay:calc(var(--i)*90ms)}
-.train.go.chk .car.after,.train.go.chk .coupling.after{animation:fade-after .6s ease both;animation-delay:calc((var(--bi,0) + 1)*90ms + .2s)}
+.train.go.chk .car.broken{animation:snap 0.5s cubic-bezier(.3,1.6,.5,1) both;animation-delay:calc(var(--i)*90ms)}
+.train.go.chk .car.after,.train.go.chk .coupling.after{animation:fade-after 0.5s ease both;animation-delay:calc((var(--bi,0) + 1)*90ms + 0.25s)}
 .train.go.chk .coupling.cut{animation:cut .5s ease both;animation-delay:calc(var(--i)*90ms)}
 @keyframes car-in{from{opacity:0;transform:translateX(-14px) scale(.96)}to{opacity:1;transform:none}}
 @keyframes chk{0%{box-shadow:0 0 0 0 var(--allow-soft)}40%{box-shadow:0 0 0 5px var(--allow-soft)}100%{box-shadow:0 0 0 0 transparent}}
@@ -85,30 +85,30 @@ button.car{cursor:pointer}button.car:hover{border-color:var(--ink)}
 /* rise: words slide up through a mask */
 .kin .kin-h[data-fx=rise] .kw{overflow:hidden;padding:.08em 0 .14em;margin:-.08em 0 -.14em}
 .kin .kin-h[data-fx=rise]:not(.kin-in) .kl{transform:translateY(115%);opacity:0}
-.kin .kin-h[data-fx=rise].kin-in .kl{transition:transform .8s cubic-bezier(.2,.9,.2,1) calc(var(--wi)*90ms),opacity .4s ease calc(var(--wi)*90ms)}
+.kin .kin-h[data-fx=rise].kin-in .kl{transition:transform 0.5s cubic-bezier(.2,.9,.2,1) calc(var(--wi)*90ms),opacity 0.5s ease calc(var(--wi)*90ms)}
 /* flip: letters fold up from the baseline and cool from a hot colour to the text colour */
 .kin .kin-h[data-fx=flip]{perspective:800px}
 .kin .kin-h[data-fx=flip]:not(.kin-in) .kl{transform:rotateX(-100deg) translateY(35%);transform-origin:50% 100%;opacity:0;color:var(--kc,inherit)}
-.kin .kin-h[data-fx=flip].kin-in .kl{transform-origin:50% 100%;transition:transform .85s cubic-bezier(.2,1.25,.3,1) calc(var(--i)*32ms),opacity .2s ease calc(var(--i)*32ms),color 1.2s ease calc(var(--i)*32ms + .25s)}
+.kin .kin-h[data-fx=flip].kin-in .kl{transform-origin:50% 100%;transition:transform 0.5s cubic-bezier(.2,1.25,.3,1) calc(var(--i)*32ms),opacity 0.25s ease calc(var(--i)*32ms),color 1.2s ease calc(var(--i)*32ms + .25s)}
 /* blur: words come into focus */
 .kin .kin-h[data-fx=blur]:not(.kin-in) .kw{filter:blur(16px);opacity:0;transform:scale(1.25) translateY(.18em)}
-.kin .kin-h[data-fx=blur].kin-in .kw{transition:filter .9s cubic-bezier(.2,.8,.2,1) calc(var(--wi)*110ms),opacity .7s ease calc(var(--wi)*110ms),transform .9s cubic-bezier(.2,.8,.2,1) calc(var(--wi)*110ms)}
+.kin .kin-h[data-fx=blur].kin-in .kw{transition:filter 0.5s cubic-bezier(.2,.8,.2,1) calc(var(--wi)*110ms),opacity 0.5s ease calc(var(--wi)*110ms),transform 0.5s cubic-bezier(.2,.8,.2,1) calc(var(--wi)*110ms)}
 /* wipe: each word is uncovered left to right */
 .kin .kin-h[data-fx=wipe]:not(.kin-in) .kw{clip-path:inset(-12% 100% -12% 0)}
 .kin .kin-h[data-fx=wipe]:not(.kin-in) .kl{transform:translateX(-.5em)}
-.kin .kin-h[data-fx=wipe].kin-in .kw{clip-path:inset(-12% -4% -12% 0);transition:clip-path .8s cubic-bezier(.7,0,.2,1) calc(var(--wi)*110ms)}
-.kin .kin-h[data-fx=wipe].kin-in .kl{transition:transform .8s cubic-bezier(.2,.9,.2,1) calc(var(--wi)*110ms)}
+.kin .kin-h[data-fx=wipe].kin-in .kw{clip-path:inset(-12% -4% -12% 0);transition:clip-path 0.5s cubic-bezier(.7,0,.2,1) calc(var(--wi)*110ms)}
+.kin .kin-h[data-fx=wipe].kin-in .kl{transition:transform 0.5s cubic-bezier(.2,.9,.2,1) calc(var(--wi)*110ms)}
 /* pop: letters spring up from small with overshoot */
 .kin .kin-h[data-fx=pop]:not(.kin-in) .kl{transform:scale(.2) rotate(-14deg);opacity:0}
-.kin .kin-h[data-fx=pop].kin-in .kl{transition:transform .65s cubic-bezier(.3,1.7,.5,1) calc(var(--i)*28ms),opacity .2s ease calc(var(--i)*28ms)}
+.kin .kin-h[data-fx=pop].kin-in .kl{transition:transform 0.5s cubic-bezier(.3,1.7,.5,1) calc(var(--i)*28ms),opacity 0.25s ease calc(var(--i)*28ms)}
 /* once played, the pointer wave needs a quick response, not the entrance delays */
 .kin .kin-h.kin-done .kl,.kin .kin-h.kin-done .kw{transition:transform .25s ease-out,opacity .25s,filter .25s,color .25s!important;transition-delay:0s!important}
 /* scroll fill: a paragraph lights up word by word as it crosses the screen */
-.kin .fw{opacity:var(--o,.3);transition:opacity .2s linear}
+.kin .fw{opacity:var(--o,.3);transition:opacity 0.25s linear}
 /* magnetic buttons lean toward the pointer; `translate` is independent of any hover transform */
 .kin [data-mag]{transition:translate .25s cubic-bezier(.2,.8,.2,1)}
 .kin-progress{position:fixed;left:0;top:0;height:3px;width:100%;background:var(--kp,currentColor);transform:scaleX(var(--p,0));transform-origin:0 50%;z-index:100;pointer-events:none}
-.kin-spot{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .3s;background:radial-gradient(260px circle at var(--mx,50%) var(--my,50%),var(--sc,rgba(255,255,255,.12)),transparent 70%);border-radius:inherit}
+.kin-spot{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity 0.25s;background:radial-gradient(260px circle at var(--mx,50%) var(--my,50%),var(--sc,rgba(255,255,255,.12)),transparent 70%);border-radius:inherit}
 .kin-band{overflow:hidden;white-space:nowrap}
 .kin-band>div{display:flex;width:max-content;will-change:transform}
 @media (prefers-reduced-motion:reduce){.kin-progress{display:none}}
