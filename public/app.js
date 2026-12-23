@@ -18,8 +18,8 @@ const ICONS = {
   chain: 'M10 13a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1 M14 11a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1', inbox: 'M22 12h-6l-2 3h-4l-2-3H2 M5.5 5h13l3.5 7v6a2 2 0 01-2 2H4a2 2 0 01-2-2v-6z', bolt: 'M13 2L4 14h7l-1 8 9-12h-7z'
 };
 const icon = name => { const s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'ic'); s.setAttribute('aria-hidden', 'true'); for (const d of ICONS[name].split(' M')) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', (d.startsWith('M') ? '' : 'M') + d); s.append(p); } return s; };
-const toast = (msg, bad) => { const t = el('div', { class: `toast${bad ? ' bad' : ''}` }, icon(bad ? 'x' : 'check'), msg); $('toast').append(t); setTimeout(() => t.remove(), 3600); };
-class ApiError extends Error { constructor(m, status, code) { super(m); this.status = status; this.code = code; } }
+const toast = (msg, bad) => { const t = el('div', { class: `toast${bad ? ' bad' : ''}` }, icon(bad ? 'x' : 'check'), msg); $('toast').append(t); while ($('toast').children.length > 2) $('toast').firstChild.remove(); setTimeout(() => t.remove(), 3600); };
+class ApiError extends Error { constructor(m, status, code) { super(/^[a-z]/.test(m) ? m[0].toUpperCase() + m.slice(1) + (/[.!?]$/.test(m) ? '' : '.') : m); this.status = status; this.code = code; } }
 async function api(path, { method = 'GET', body } = {}) {
   const res = await fetch(path, { method, headers: { 'content-type': 'application/json', 'x-ag-csrf': '1' }, body: body === undefined ? undefined : JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
@@ -27,6 +27,7 @@ async function api(path, { method = 'GET', body } = {}) {
   if (!res.ok) throw new ApiError(data.message || data.error || `Request failed (${res.status})`, res.status, data.error);
   return data;
 }
+const nameOf = by => String(by ?? '').replace(/^human:/, '');
 const RANK = { viewer: 1, approver: 2, admin: 3 };
 const can = role => me.user && RANK[me.user.role] >= RANK[role];
 const money = n => `₹${(n / 100).toLocaleString('en-IN')}`;
@@ -124,7 +125,7 @@ function passwordDialog() {
 async function signOut() { await api('/api/auth/logout', { method: 'POST', body: {} }); me = null; await boot(); }
 const head = (title, sub, ...right) => el('div', { class: 'head' }, el('div', {}, el('h1', {}, title), sub ? el('p', {}, sub) : null), el('div', { class: 'actions' }, right));
 const demoBanner = () => (me.authEnabled ? null : el('div', { class: 'banner', role: 'note' }, icon('info'), 'Demo mode: there are no accounts, so anyone who can open this page can approve. Run with AUTH on (the default) for real sign-in.'));
-const skeleton = () => show(el('div', { class: 'head' }, el('div', { class: 'skel sk-line' })), el('div', { class: 'kpis' }, [1, 2, 3, 4].map(() => el('div', { class: 'skel sk-card' }))), el('div', { class: 'skel sk-card' }));
+const skeleton = () => show(el('div', { class: 'head' }, el('div', { class: 'skel sk-line' })), el('div', { class: 'skel sk-card' }), el('div', { class: 'skel sk-card' }));
 const emptyState = (ic, title, text, ...actions) => el('div', { class: 'card empty' }, el('span', { class: 'glyph' }, icon(ic)), el('h3', {}, title), el('p', {}, text), actions.length ? el('div', { class: 'actions' }, actions) : null);
 
 /* ---------- overview ---------- */
@@ -134,8 +135,8 @@ function describe(e, tool) {
   switch (e.type) {
     case 'run_started': return ['i', `Run started: ${d.planner}`];
     case 'policy_decision': return [d.effect === 'allow' ? 'a' : d.effect === 'approve' ? 'h' : 'd', `${t} ${EFFECT_WORD[d.effect] || d.effect}. ${d.reason || ''}`];
-    case 'approval_granted': return ['a', `${t} approved by ${d.by}`];
-    case 'approval_rejected': return ['d', `${t} rejected by ${d.by}`];
+    case 'approval_granted': return ['a', `${t} approved by ${nameOf(d.by)}`];
+    case 'approval_rejected': return ['d', `${t} rejected by ${nameOf(d.by)}`];
     case 'approval_expired': return ['h', `${t} approval expired`];
     case 'call_executed': return ['a', `${t} ran once`];
     case 'call_denied': return ['d', `${t} blocked: ${d.reason || ''}`];
@@ -149,34 +150,53 @@ async function loadStats() {
   s.feed = s.feed.map(e => { const x = describe(e, e.data.tool); return x ? { at: e.at, kind: x[0], text: x[1], run: e.run } : null; }).filter(Boolean).slice(0, 9);
   return s;
 }
+/** What a call would do, in the words a person would use. */
+function plain(call) {
+  const a = call.args || {}, cut = (v, n = 44) => { const t = Array.isArray(v) ? v.join(', ') : String(v ?? ''); return t.length > n ? `${t.slice(0, n)}…` : t; };
+  switch (call.tool) {
+    case 'refund_payment': return typeof a.amount === 'number' ? `Refund ${money(a.amount)}` : 'Refund a payment';
+    case 'send_email': return `Email ${cut(a.to)}`;
+    case 'run_command': return `Run ${cut(a.command)}`;
+    case 'write_file': return `Change ${cut(a.path)}`;
+    case 'read_file': return `Read ${cut(a.path)}`;
+    default: return call.tool.replaceAll('_', ' ');
+  }
+}
+async function decideOn(p, decision, { by, note } = {}) {
+  try { await api(`/api/runs/${p.runId}/calls/${p.call.id}/decision`, { method: 'POST', body: { by: by ?? (me.authEnabled ? undefined : 'human:you'), decision, hash: p.call.hash, note: note || '' } }); toast(decision === 'approve' ? 'Approved. The call ran once.' : 'Rejected. The call did not run.'); selectedApproval = null; await refresh(); }
+  catch (e) { toast(e.message, true); await refresh(); }
+}
+function nextUp() {
+  const p = pending[0], demo = can('approver') && scenarios[0];
+  if (!p) return el('section', { class: 'next calm' }, el('div', {}, el('p', { class: 'ask' }, 'Right now'), el('h1', {}, 'Nothing needs you.')), el('div', { class: 'side' }, el('p', {}, 'Safe calls run on their own. The next risky one will stop here and wait.'), demo ? el('button', { class: 'btn primary', type: 'button', onclick: () => startScenario(scenarios[0].id) }, icon('bolt'), 'Run a demo agent') : null));
+  const ok = can('approver'), who = p.actor.replace(/^agent:/, '');
+  return el('section', { class: 'next' }, el('div', {}, el('p', { class: 'ask' }, `${who} wants to`), el('h1', {}, plain(p.call)), el('p', { class: 'because' }, p.call.reason)),
+    el('div', { class: 'side' }, el('p', { class: 'left' }, 'Expires in ', el('span', { 'data-exp': p.call.expiresAt }, '')),
+      ok ? el('div', { class: 'pair' }, el('button', { class: 'yes', type: 'button', onclick: () => decideOn(p, 'approve') }, 'Approve'), el('button', { class: 'nope', type: 'button', onclick: () => decideOn(p, 'reject') }, 'Refuse')) : el('p', {}, 'An approver has to decide this one.'),
+      el('a', { href: '#approvals', onclick: () => { selectedApproval = key(p); } }, pending.length > 1 ? `Check the details, and ${pending.length - 1} more waiting` : 'Check the details first')));
+}
 async function viewOverview() {
   const s = await loadStats();
-  const kpi = (cls, ic, label, value, hint, href) => el(href ? 'a' : 'div', { class: `kpi ${cls}`, href }, el('div', { class: 'l' }, icon(ic), label), el('div', { class: 'v' }, value), el('div', { class: 'h' }, hint));
-  const total = Math.max(1, s.allow + s.approve + s.deny); const pct = n => `${Math.round((n / total) * 100)}%`;
-  const mix = (a, h, d) => { const t = Math.max(1, a + h + d); const bar = el('div', { class: 'mix', role: 'img', 'aria-label': `${a} allowed, ${h} held, ${d} denied` }, el('i', { class: 'a' }), el('i', { class: 'h' }), el('i', { class: 'd' })); const [ia, ih, id] = bar.children; ia.style.width = `${(a / t) * 100}%`; ih.style.width = `${(h / t) * 100}%`; id.style.width = `${(d / t) * 100}%`; if (!a) ia.hidden = true; if (!h) ih.hidden = true; if (!d) id.hidden = true; return bar; };
-  const tools = Object.entries(s.tools).sort((a, b) => (b[1].allow + b[1].approve + b[1].deny) - (a[1].allow + a[1].approve + a[1].deny));
-  const scn = scenarios;
-  show(head('Overview', 'What your agents tried, what the policy decided, and what is waiting for a person.', can('approver') && scn[0] ? el('button', { class: 'btn primary', type: 'button', onclick: () => startScenario(scn[0].id) }, icon('bolt'), 'Run a demo agent') : null), demoBanner(),
-    el('div', { class: 'kpis' },
-      kpi(pending.length ? 'hot' : '', 'approvals', 'Waiting for you', pending.length, pending.length ? 'Review them now' : 'Nothing needs a decision', '#approvals'),
-      kpi('', 'runs', 'Calls decided', s.calls, `across ${s.runs} run${s.runs === 1 ? '' : 's'}`, '#runs'),
-      kpi(s.stopped ? 'bad' : '', 'x', 'Stopped before running', s.stopped, 'denied, rejected or expired'),
-      kpi(s.checked && s.valid === s.checked ? 'good' : s.checked ? 'bad' : '', 'chain', 'Log integrity', s.checked ? `${s.valid}/${s.checked}` : '0', s.checked ? 'hash chains re-checked just now' : 'No runs yet')),
-    el('div', { class: 'three' },
-      el('div', { class: 'stack' },
-        el('div', { class: 'card' }, el('h2', {}, 'Decision mix'), el('p', { class: 'cap' }, 'Every proposed call ends up in one of three buckets. Anything unmatched is denied.'),
-          mix(s.allow, s.approve, s.deny),
-          el('div', { class: 'legend' }, el('span', {}, 'Allowed ', el('b', {}, s.allow), ` · ${pct(s.allow)}`), el('span', { class: 'h' }, 'Held for a human ', el('b', {}, s.approve), ` · ${pct(s.approve)}`), el('span', { class: 'd' }, 'Denied ', el('b', {}, s.deny), ` · ${pct(s.deny)}`)),
-          tools.length ? el('div', { class: 'rowbars' }, tools.map(([name, t]) => el('div', { class: 'rb' }, el('code', {}, name), mix(t.allow, t.approve, t.deny), el('span', { class: 'n' }, t.allow + t.approve + t.deny)))) : null),
-        pending.length ? el('div', { class: 'card' }, el('h2', {}, 'Needs a decision'), el('p', { class: 'cap' }, 'Held calls, oldest first.'), el('div', { class: 'list' }, pending.slice(0, 4).map(p => el('a', { class: 'item', href: '#approvals', onclick: () => { selectedApproval = key(p); } }, el('div', { class: 'r1' }, el('b', { class: 'mono' }, p.call.tool), el('span', { class: 'exp', 'data-exp': p.call.expiresAt }, '')), el('small', {}, `${p.actor} · ${p.call.reason}`))))) : null),
-      el('div', { class: 'card' }, el('h2', {}, 'Recent activity'), el('p', { class: 'cap' }, 'From the hash-chained log.'),
-        s.feed.length ? el('ul', { class: 'feed' }, s.feed.map(f => el('li', {}, el('span', { class: `dot ${f.kind}` }), el('p', {}, f.text), el('small', {}, ago(f.at))))) : emptyState('inbox', 'No activity yet', 'Three steps to see Signoff work: 1. Run a demo agent. 2. Approve or reject the call it holds. 3. Open Runs and check the log.', can('approver') && scn[0] ? el('button', { class: 'btn primary', type: 'button', onclick: () => startScenario(scn[0].id) }, icon('bolt'), 'Run a demo agent') : null))));
+  const lane = (cls, title, n, hint, href) => el(href ? 'a' : 'div', { class: `lane ${cls}`, href }, el('div', { class: 'n' }, n), el('div', { class: 'w' }, el('b', {}, title), el('span', {}, hint)), el('div', { class: 'pips', 'aria-hidden': 'true' }, Array.from({ length: Math.min(n, 80) }, () => el('i'))));
+  const tools = Object.entries(s.tools).map(([name, t]) => [name, t.allow + t.approve + t.deny, t]).sort((a, b) => b[1] - a[1]);
+  const whole = s.checked && s.valid === s.checked;
+  show(demoBanner(), nextUp(),
+    el('section', { class: 'lanes', 'aria-label': 'Every call so far' },
+      lane('a', 'Ran on their own', s.allow, 'The policy said they were safe', '#runs'),
+      lane('h', 'Stopped for a person', s.approve, pending.length ? `${pending.length} still waiting` : s.approve ? 'All decided' : 'None yet', '#approvals'),
+      lane('d', 'Blocked', s.deny, 'They never ran', '#runs')),
+    el('div', { class: 'under' },
+      el('section', {}, el('h2', {}, 'What just happened'),
+        s.feed.length ? el('ul', { class: 'feed' }, s.feed.map(f => el('li', {}, el('span', { class: `dot ${f.kind}` }), el('p', {}, f.text), el('small', {}, ago(f.at))))) : el('p', { class: 'mute' }, 'No agent has asked for anything yet.')),
+      el('section', {}, el('h2', {}, 'Tools they reached for'),
+        tools.length ? el('ul', { class: 'reach' }, tools.map(([name, n, t]) => el('li', {}, el('span', {}, name.replaceAll('_', ' ')), el('span', { class: 'pips sm', 'aria-hidden': 'true' }, [['a', t.allow], ['h', t.approve], ['d', t.deny]].flatMap(([c, k]) => Array.from({ length: Math.min(k, 20) }, () => el('i', { class: c })))), el('b', {}, n)))) : el('p', { class: 'mute' }, 'None yet.'),
+        el('p', { class: `proof ${whole ? 'good' : s.checked ? 'bad' : ''}` }, icon('chain'), !s.checked ? 'The log starts with the first run.' : whole ? `The log is untouched. ${s.checked} of ${s.checked} runs re-checked just now.` : `${s.checked - s.valid} of ${s.checked} runs have a log that was changed.`))));
   document.querySelectorAll('[data-exp]').forEach(paint);
-  if (!viewOverview.seen) { viewOverview.seen = true; document.querySelectorAll('.kpis,.three').forEach(n => n.classList.add('fx')); countUp(); }
+  if (!viewOverview.seen) { viewOverview.seen = true; document.querySelectorAll('.next,.lanes').forEach(n => n.classList.add('fx')); countUp(); }
 }
 function countUp() {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  document.querySelectorAll('.kpi .v').forEach(n => {
+  document.querySelectorAll('.lane .n').forEach(n => {
     const end = parseInt(n.textContent, 10); if (!(end > 0) || String(end) !== n.textContent.trim()) return;
     const t0 = performance.now(); const step = now => { const k = Math.min(1, (now - t0) / 700); n.textContent = String(Math.round(end * (1 - Math.pow(1 - k, 3)))); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step);
   });
@@ -193,7 +213,7 @@ async function viewApprovals() {
     deskActions = null; return;
   }
   if (!pending.some(p => key(p) === selectedApproval)) selectedApproval = key(pending[0]);
-  for (const p of pending) list.append(el('button', { class: 'item', type: 'button', 'aria-current': key(p) === selectedApproval, onclick: () => { selectedApproval = key(p); viewApprovals(); } }, el('div', { class: 'r1' }, el('b', { class: 'mono' }, p.call.tool), el('span', { class: 'exp', 'data-exp': p.call.expiresAt }, '')), el('small', {}, `${p.actor} · ${p.call.reason}`)));
+  for (const p of pending) list.append(el('button', { class: 'item', type: 'button', 'aria-current': key(p) === selectedApproval, onclick: () => { selectedApproval = key(p); viewApprovals(); } }, el('div', { class: 'r1' }, el('b', {}, plain(p.call)), el('span', { class: 'exp', 'data-exp': p.call.expiresAt }, '')), el('small', {}, `${p.actor} · ${p.call.reason}`)));
   detail.append(reviewDesk(pending.find(p => key(p) === selectedApproval)));
   document.querySelectorAll('[data-exp]').forEach(paint);
 }
@@ -207,14 +227,11 @@ function reviewDesk(p) {
   const note = el('input', { id: 'note', class: 'inp grow', placeholder: 'Optional note for the log', maxlength: 200, 'aria-label': 'Note for the log' });
   const by = me.authEnabled ? null : el('div', { class: 'field' }, el('label', { for: 'by' }, 'Approve as'), el('input', { id: 'by', value: 'human:you', maxlength: 40 }));
   const allowed = can('approver');
-  const decide = async decision => {
-    try { await api(`/api/runs/${p.runId}/calls/${p.call.id}/decision`, { method: 'POST', body: { by: by ? $('by').value.trim() : undefined, decision, hash: p.call.hash, note: note.value } }); toast(decision === 'approve' ? 'Approved. The call ran once.' : 'Rejected. The call did not run.'); selectedRun = p.runId; await refresh(); }
-    catch (e) { toast(e.message, true); await refresh(); }
-  };
+  const decide = decision => decideOn(p, decision, { by: by ? $('by').value.trim() : undefined, note: note.value });
   deskActions = { approve: () => decide('approve'), reject: () => decide('reject') };
   const exp = el('span', { class: 'exp', 'data-exp': p.call.expiresAt }, '');
   return el('div', { class: 'card desk' },
-    el('section', { class: 'top' }, el('div', {}, el('h2', {}, p.call.tool), el('p', { class: 'mute' }, `requested by ${p.actor} · ${ago(p.call.requestedAt)}`)), el('div', {}, el('span', { class: 'lab' }, 'Expires in '), exp)),
+    el('section', { class: 'top' }, el('div', {}, el('p', { class: 'mute' }, `${p.actor.replace(/^agent:/, '')} wants to`), el('h2', {}, plain(p.call)), el('p', { class: 'mute' }, el('code', {}, p.call.tool), `, asked ${ago(p.call.requestedAt)}`)), el('div', {}, el('span', { class: 'lab' }, 'Expires in '), exp)),
     el('section', {}, el('div', { class: 'lab mb' }, 'What it will do'), el('div', { class: 'facts' }, factsFor(p).map(([k, v, c]) => el('div', { class: `fact ${c === 'big' ? 'big' : ''}` }, el('div', { class: 'k' }, k), el('div', { class: `vv ${c === 'sm' ? 'sm' : ''}` }, v)))),
       el('details', {}, el('summary', {}, 'Raw call'), el('pre', { class: 'args' }, pretty(p.call.tool, p.call.args)))),
     el('section', { class: 'why' }, el('div', { class: 'chips' }, tag('approve'), ...p.call.rules.map(r => el('span', { class: 'rule' }, r))), el('p', {}, p.call.reason)),
@@ -247,7 +264,7 @@ async function viewRuns() {
   const tl = el('ol', { class: 'tl' });
   for (const c of v.state.calls) {
     const out = c.outcome ? (c.outcome.result || c.outcome.reason || c.outcome.error || c.outcome.status) : '';
-    const who = c.approval && c.approval.by ? `Approved by ${c.approval.by}.` : c.outcome && c.outcome.by ? `Rejected by ${c.outcome.by}.` : '';
+    const who = c.approval && c.approval.by ? `Approved by ${nameOf(c.approval.by)}.` : c.outcome && c.outcome.by ? `Rejected by ${nameOf(c.outcome.by)}.` : '';
     tl.append(el('li', { class: `e-${c.state === 'executed' ? 'executed' : c.state === 'denied' ? 'denied' : c.decision.effect}` }, el('h4', {}, el('code', {}, `${c.id} ${c.tool}`), tag(c.decision.effect), tag(c.state)), el('p', {}, c.decision.reason, ' ', who), el('pre', { class: 'args' }, pretty(c.tool, c.args)), out ? el('p', { class: 'mono' }, `result: ${out}`) : null));
   }
   const log = el('div', { class: 'log' }, v.events.map(e => el('div', {}, `#${e.seq} ${e.type} ${e.hash.slice(0, 10)} ← ${e.prev.slice(0, 10)}`)));
