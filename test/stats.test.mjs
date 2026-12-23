@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 
-const PORT = 4390 + Math.floor(Math.random() * 90);
+const PORT = 4900 + Math.floor(Math.random() * 90);
 const base = `http://127.0.0.1:${PORT}`;
 
 async function up() {
