@@ -79,42 +79,46 @@ $('tool').addEventListener('change', () => {
   const t = {}; for (const [k, s] of Object.entries(f.fields)) t[k] = s.type === 'integer' ? 0 : s.type === 'stringArray' ? [] : s.enum ? s.enum[0] : '';
   $('args').value = JSON.stringify(t, null, 2);
 });
-/* ---------- the queue on the first screen ---------- */
-const slips = []; let order = [], front = -1, qturn = 0, touched = false;
+/* ---------- the keys on the first screen ----------
+   Five renders of one 3D keyboard: at rest, with the red key up (and halfway), and with half the keys down (and halfway).
+   A pressed key is the "down" picture seen through that key's outline. No two keys that touch side by side are down in it, so the edges always meet. */
 const nap = ms => new Promise(r => setTimeout(r, ms));
-function build() {
-  PRESETS.forEach((p, i) => {
-    const s = el('article', 'slip'), st = el('div', 'st'); s.append(el('small', '', p.tool), el('p', 'what', p.title), el('p', 'det', short(p.tool, p.args)), st, el('p', 'rs')); $('queue').append(s); slips.push(s);
-    const b = el('button', '', p.label); b.type = 'button'; b.setAttribute('aria-pressed', 'false'); b.onclick = () => { touched = true; step(i); }; $('picker').append(b);
-  });
-  order = PRESETS.map((_, i) => i);
-}
-/** Where a slip stands when it is k places from the front. */
-const place = k => { const wide = innerWidth > 900, d = Math.min(k, 5); return { x: wide ? -d * 172 - (d ? 70 : 0) : 0, y: wide ? d * 7 : -d * 11, scale: 1 - d * (wide ? .13 : .055), filter: `blur(${d * (wide ? 1.500 : .8)}px)`, opacity: k > (wide ? 4 : 2) ? 0 : 1 - d * .12, rotate: 0 }; };
-const move = (n, to, o = {}) => { if (still) { n.style.transform = `translate(${to.x || 0}px,${to.y || 0}px) scale(${to.scale ?? 1})`; n.style.opacity = to.opacity ?? 1; n.style.filter = 'none'; return Promise.resolve(); } return animate(n, to, { type: 'spring', stiffness: 120, damping: 20, ...o }); };
-const line = o => order.forEach((i, k) => { slips[i].style.zIndex = 20 - k; slips[i].setAttribute('aria-hidden', String(k > 0)); move(slips[i], place(k), o); });
-const thumb = i => { const b = $('picker').children[i + 1], t = $('thumb'); [...$('picker').children].slice(1).forEach((x, k) => x.setAttribute('aria-pressed', String(k === i))); if (still) { t.style.left = `${b.offsetLeft}px`; t.style.width = `${b.offsetWidth}px`; } else animate(t, { left: b.offsetLeft, width: b.offsetWidth }, { type: 'spring', stiffness: 300, damping: 30 }); $('picker').scrollTo({ left: b.offsetLeft - ($('picker').clientWidth - b.offsetWidth) / 2, behavior: still ? 'auto' : 'smooth' }); };
-function mark(s, kind) {
-  const st = s.children[3]; st.querySelector('svg')?.remove(); const n = svg('0 0 100 100', kind === 'deny' ? 'M24 26L74 76M74 26L24 76' : 'M18 54L42 78L88 18'); st.append(n);
-  if (!still) { const p = n.firstChild; p.style.strokeDasharray = '1'; animate(p, { strokeDashoffset: [1, 0] }, { duration: .55, ease: [.6, 0, .2, 1] }); }
-}
-async function leave(kind) {
-  const i = order[0], s = slips[i], wide = innerWidth > 900;
-  if (!still) await animate(s, kind === 'deny' ? { y: 420, rotate: 9, opacity: 0 } : { x: wide ? 760 : 420, rotate: 3, opacity: 0 }, { duration: .7, ease: [.5, 0, .75, .3] });
-  s.className = 'slip'; s.children[3].replaceChildren(); s.children[4].textContent = ''; s.children[4].hidden = false; order.push(order.shift()); if (!still) animate(s, { x: -900, y: 0, rotate: 0, scale: .4 }, { duration: 0 });
-}
-async function step(want) {
-  const mine = ++qturn; if (front >= 0 && order[0] === front && want !== front) { const was = slips[front].dataset.kind; slips[front].dataset.kind = ''; await leave(was === 'deny' ? 'deny' : 'allow'); if (mine !== qturn) return; }
-  if (want !== undefined) order = [want, ...order.filter(x => x !== want)]; const i = order[0], s = slips[i], p = PRESETS[i]; front = i; thumb(i); s.className = 'slip'; s.children[3].replaceChildren(); s.children[4].textContent = 'Reading the rules…'; line();
-  let r; try { [r] = await Promise.all([api('/api/play/check', { tool: p.tool, args: p.args }), nap(still ? 0 : 750)]); } catch (e) { if (mine === qturn) s.children[4].textContent = e.message; return; }
-  if (mine !== qturn) return; const kind = { allow: 'allow', approve: 'hold', deny: 'deny' }[r.effect] || 'deny'; s.classList.add(kind); s.dataset.kind = kind;
-  const word = el('b', '', { allow: 'Cleared', hold: 'Needs you', deny: 'Refused' }[kind]); s.children[3].replaceChildren(word); s.children[4].textContent = r.reason;
-  if (kind !== 'hold') { mark(s, kind); if (!touched && !still) { await nap(3200); if (mine === qturn && !touched) step(); } return; }
-  const end = (k, w, t) => { touched = true; s.className = `slip ${k}`; s.dataset.kind = k; s.children[3].replaceChildren(el('b', '', w)); s.children[4].replaceChildren(t); s.children[4].hidden = false; mark(s, k); };
-  s.children[4].replaceChildren(pen(() => end('allow', 'Signed off', 'It runs once, and the log says who signed.'), () => end('deny', 'Refused', 'It never runs, and the agent is told so.')));
-}
-function sizeQueue() { if (front >= 0) { line({ duration: 0 }); thumb(front); } }
-addEventListener('resize', sizeQueue);
+const board = (() => {
+  const c = $('keys'), g = c.getContext('2d'), pics = {}, held = new Map(); let map = {}, W = 0, H = 0, s = 1, ox = 0, oy = 0, hot = 0, want = 0, going = false, ready = false, keys = [];
+  const load = (k, f) => new Promise((ok, no) => { const i = new Image(); i.onload = ok; i.onerror = no; i.src = f; pics[k] = i; });
+  const X = x => ox + x * 2080 * s, Y = y => oy + (1 - y) * 1300 * s, all = k => { if (pics[k]?.naturalWidth) g.drawImage(pics[k], ox, oy, 2080 * s, 1300 * s); };
+  const shape = id => { const p = map[id]; if (!p) return false; g.beginPath(); p.forEach(([x, y], n) => { const u = X(x), v = Y(y); if (n) g.lineTo(u, v); else g.moveTo(u, v); }); g.closePath(); return true; };
+  const seen = (id, k, a) => { g.save(); if (shape(id)) { g.clip(); g.globalAlpha = a; all(k); } g.restore(); };
+  function paint() {
+    if (!W || !ready) return; g.globalAlpha = 1; all(hot < .5 ? 'rest' : 'half'); if (hot > 0) { g.globalAlpha = hot < .5 ? hot * 2 : hot * 2 - 1; all(hot < .5 ? 'half' : 'up'); g.globalAlpha = 1; }
+    for (const [id, v] of [...held].sort((a, b) => b[0].split(',')[1] - a[0].split(',')[1])) { if (v.p < .5) seen(id, 'mid', v.p * 2); else { seen(id, 'mid', 1); seen(id, 'down', v.p * 2 - 1); } }
+  }
+  function step(t) { const now = t || performance.now(); hot += Math.max(-.14, Math.min(.14, want - hot)); for (const [id, v] of held) { const e = (now - v.t) / 1000; v.p = e < .07 ? e / .07 : e < .13 ? 1 : Math.max(0, 1 - (e - .13) / .16); if (e > .3) held.delete(id); } paint(); if (held.size || Math.abs(want - hot) > .001) requestAnimationFrame(step); else { hot = want; paint(); going = false; } }
+  const wake = () => { if (!going) { going = true; requestAnimationFrame(step); } };
+  function size() {
+    const d = Math.min(devicePixelRatio || 1, 2); W = c.clientWidth; H = c.clientHeight; s = Math.max(W / 2080, H / 1300); const hx = .545; ox = Math.min(0, Math.max(W - 2080 * s, W / 2 - hx * 2080 * s)); oy = H - 1300 * s; c.width = W * d; c.height = H * d; g.setTransform(d, 0, 0, d, 0, 0);
+    const p = map['12,5']; if (p) { const xs = p.map(q => X(q[0])), top = Math.min(...p.map(q => Y(q[1]))), low = Math.max(...p.map(q => Y(q[1]))), lift = 60 * s, r = $('redkey'); r.style.left = `${Math.min(...xs) - 8}px`; r.style.top = `${top - lift}px`; r.style.width = `${Math.max(...xs) - Math.min(...xs) + 16}px`; r.style.height = `${low - top + lift}px`; }
+    keys = Object.keys(map).filter(id => { const n = map[id].length, u = X(map[id].reduce((t, q) => t + q[0], 0) / n), v = Y(map[id].reduce((t, q) => t + q[1], 0) / n); return id !== '12,5' && u > 10 && u < W - 10 && v > 0 && v < H - 20; }); paint();
+  }
+  const start = Promise.all([load('rest', '/keys.webp'), load('up', '/keys-up.webp'), load('half', '/keys-half.webp'), load('mid', '/keys-mid.webp'), load('down', '/keys-down.webp'), fetch('/keys.json').then(r => r.json()).then(m => { map = m; })]).then(() => { ready = true; size(); });
+  new ResizeObserver(size).observe(c);
+  return { start, tap: () => { if (still || !keys.length) return; held.set(keys[Math.floor(Math.random() * keys.length)], { t: performance.now(), p: 0 }); wake(); }, red: v => { want = v; if (still) { hot = v; paint(); } else wake(); } };
+})();
+
+/** The agent types calls, the gate answers each one, and a held call waits until the red key is pressed. */
+(async () => {
+  const cmd = $('c-cmd'), out = $('c-out'), key = $('redkey'), show = (kind, word, text) => { out.className = `cr ${kind}`; out.replaceChildren(el('b', '', word), el('span', '', text)); };
+  await board.start.catch(() => {});
+  const type = async t => { if (still) { cmd.textContent = t; return; } for (let i = 1; i <= t.length; i++) { cmd.textContent = t.slice(0, i); if (t[i - 1] !== ' ') board.tap(); await nap(34 + Math.random() * 38); while (document.hidden) await nap(500); } };
+  for (const n of (function* () { for (;;) yield* [0, 1, 5, 3, 4, 1, 6]; })()) {
+    const p = PRESETS[n]; out.className = 'cr'; out.replaceChildren(el('span', '', 'Checking the rules')); await type(`${p.tool} ${short(p.tool, p.args)}`);
+    let r; try { r = await api('/api/play/check', { tool: p.tool, args: p.args }); } catch (e) { show('deny', 'No answer', e.message); await nap(20000); continue; }
+    if (r.effect !== 'approve') { show(r.effect === 'allow' ? 'allow' : 'deny', r.effect === 'allow' ? 'Allowed' : 'Refused', r.reason); await nap(still ? 8000 : 2600); continue; }
+    board.red(1); key.disabled = false; const no = el('button', 'refuse', 'Refuse'); no.type = 'button'; show('hold', 'Needs you', 'Press the red key to sign.'); out.append(no);
+    const yes = await new Promise(ok => { key.onclick = () => ok(true); no.onclick = () => ok(false); }); key.disabled = true; board.red(0);
+    if (yes) show('allow', 'Signed off', 'It runs once, and the log says who signed.'); else show('deny', 'Refused', 'It never runs, and the agent is told so.'); await nap(2800);
+  }
+})();
 
 /* ---------- policy table ---------- */
 const OPS = { eq: '=', neq: '≠', gt: '>', gte: '≥', lt: '<', lte: '≤', in: 'in', notIn: 'not in', startsWith: 'starts with', endsWith: 'ends with', contains: 'contains', matches: 'matches', exists: 'exists' };
@@ -221,11 +225,9 @@ $('copy-code').addEventListener('click', async () => {
 /* ---------- start ---------- */
 reveal();
 (async function start() {
-  build(); order.forEach((i, k) => { slips[i].style.zIndex = 20 - k; }); if (still) line(); else { order.forEach((i, k) => animate(slips[i], { ...place(k), y: 160, opacity: 0 }, { duration: 0 })); }
   try { meta = await api('/api/play/meta'); }
-  catch (e) { $('v-reason').textContent = `Could not reach the server: ${e.message}`; $('train-wrap').replaceChildren(el('div', 'train-empty', 'The server did not answer, so there is no run to show.')); line(); return; }
+  catch (e) { $('v-reason').textContent = `Could not reach the server: ${e.message}`; $('train-wrap').replaceChildren(el('div', 'train-empty', 'The server did not answer, so there is no run to show.')); return; }
   const tool = $('tool'); for (const t of Object.keys(meta.tools)) { const o = el('option', '', t); o.value = t; tool.append(o); }
   $('tool').value = PRESETS[5].tool; $('args').value = JSON.stringify(PRESETS[5].args, null, 2);
   drawPolicy(); scn = meta.scenarios[0].id; drawTabs(); loadRun();
-  if (!still) await nap(650); line({ delay: .05 }); if (!still) await nap(500); if (!touched) step();
 })();

@@ -1,15 +1,15 @@
-/* Signoff: shared tokens and parts. Plum and white, with coral for one thing only: a call that waits for a person.
+/* Signoff: shared tokens and parts. Violet and white, with coral for one thing only: a call that waits for a person.
    Green and red appear only for allow and deny. No inline styles anywhere: the CSP forbids them. */
 :root{color-scheme:light;
---bg:#fbfafb;--panel:#ffffff;--panel2:#f5eff3;--raise:#ffffff;--line:#ebe3e8;--line2:#d9cdd5;
---ink:#2b1629;--mute:#6b5768;--faint:#7b6978;--brand:#4a2b46;--on-brand:#ffffff;
---allow:#1c7448;--allow-soft:#e4f3ea;--hold:#f4a98c;--hold-ink:#a2431c;--hold-soft:#fdeee7;--on-hold:#3b1710;--deny:#b42a2a;--deny-soft:#fbe9e8;
+--bg:#fbfaff;--panel:#ffffff;--panel2:#f3efff;--raise:#ffffff;--line:#e6e0f7;--line2:#d0c6ee;
+--ink:#1b1140;--mute:#5f5880;--faint:#6c6590;--brand:#5a34e6;--on-brand:#ffffff;
+--allow:#1c7448;--allow-soft:#e4f3ea;--hold:#ff7a5c;--hold-ink:#b2361a;--hold-soft:#fff0eb;--on-hold:#3a0e04;--deny:#b42a2a;--deny-soft:#fbe9e8;
 --display:'Schibsted Grotesk',system-ui,sans-serif;--sans:'Schibsted Grotesk',system-ui,-apple-system,'Segoe UI',sans-serif;--mono:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
 --tape:linear-gradient(var(--hold),var(--hold))}
 :root[data-theme=dark]{color-scheme:dark;
---bg:#170d16;--panel:#1f131e;--panel2:#2a1c29;--raise:#2d1e2b;--line:#352634;--line2:#4c394a;
---ink:#f7eff5;--mute:#bfaebb;--faint:#a08f9d;--brand:#f4a98c;--on-brand:#2b1629;
---allow:#6fd3a0;--allow-soft:rgba(111,211,160,.14);--hold:#f4a98c;--hold-ink:#f4a98c;--hold-soft:rgba(244,169,140,.14);--on-hold:#2b1629;--deny:#ff8a80;--deny-soft:rgba(255,138,128,.14)}
+--bg:#0f0a22;--panel:#171030;--panel2:#201742;--raise:#241a4a;--line:#2b2054;--line2:#403273;
+--ink:#f3efff;--mute:#b8afda;--faint:#9a90c2;--brand:#ff7a5c;--on-brand:#1b1140;
+--allow:#6fd3a0;--allow-soft:rgba(111,211,160,.14);--hold:#ff7a5c;--hold-ink:#ff7a5c;--hold-soft:rgba(255,122,92,.14);--on-hold:#1b1140;--deny:#ff8a80;--deny-soft:rgba(255,138,128,.14)}
 *{box-sizing:border-box}
 html{background:var(--bg);scroll-behavior:smooth}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}}

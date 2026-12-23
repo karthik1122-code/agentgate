@@ -23,17 +23,17 @@
 <body class="landing">
 <a class="skip" href="#main">Skip to the main content</a>
 <main id="main">
-<section class="hero">
-  <div class="sky" data-frame><img data-pic src="/bridge.webp" srcset="/bridge-s.webp 1100w, /bridge.webp 2400w" sizes="100vw" width="2400" height="1544" alt="Waterloo Bridge, Sunlight Effect by Claude Monet: a stone bridge crowded with traffic in lavender mist." fetchpriority="high"></div>
+<section class="hero" id="hero">
+  <canvas class="keys" id="keys" aria-hidden="true"></canvas>
   <header class="nav" data-first>
     <a class="logo" href="/" aria-label="Signoff home"><img src="/icon.svg" width="30" height="30" alt="">Signoff</a>
     <nav aria-label="Page sections"><a href="#gate">Try a call</a><a href="#runs">The log</a><a href="#policy">Rules</a><a href="#limits">Limits</a></nav>
     <a class="pill sm" href="/app">Open dashboard</a>
   </header>
-  <h1>Agents ask first.<br><em>You sign off.</em></h1>
-  <p class="sub" data-first>Every tool call is checked against rules you can read. Safe ones run. Risky ones wait for a signature.</p>
-  <div class="queue" id="queue" aria-live="polite"></div>
-  <div class="picker" id="picker" role="group" aria-label="Pick a call to send" data-first><span id="thumb" aria-hidden="true"></span></div>
+  <h1>Agents ask first. <em>You sign off.</em></h1>
+  <p class="sub" data-first>Every tool call is checked against rules you can read. Safe ones run. Risky ones wait for you to press the key.</p>
+  <div class="console" id="console" data-first><div class="cl"><span class="who">agent</span><span class="cmd" id="c-cmd"></span></div><div class="cr" id="c-out" aria-live="polite"></div></div>
+  <button class="redkey" id="redkey" type="button" aria-label="Press the red key to approve the waiting call" disabled></button>
 </section>
 
 <ul class="facts" aria-label="Measured results" data-group><li><b>44</b><span>attacks written against it</span></li><li><b>0</b><span>of them ran</span></li><li><b>12</b><span>normal calls tried</span></li><li><b>0</b><span>wrongly refused</span></li></ul>
@@ -104,7 +104,7 @@
 </section>
 
 <section class="end">
-  <div class="frame" data-frame><div class="pic"><img data-pic src="/arches.webp" width="1400" height="515" alt="" loading="lazy"></div>
+  <div class="frame" data-frame><div class="pic"><img data-pic src="/keys.webp" width="2080" height="1300" alt="" loading="lazy"></div>
     <div class="card"><h2 id="b-h">Run it yourself</h2><div class="code"><pre id="run-code">git clone https://github.com/karthik1122-code/agentgate
 cd agentgate &amp;&amp; npm ci
 AUTH=off npm start</pre><button id="copy-code" type="button">Copy</button></div><p>AUTH=off is a local demo with no sign-in. A deployed copy uses accounts and a Postgres database.</p></div></div>
@@ -118,7 +118,6 @@ AUTH=off npm start</pre><button id="copy-code" type="button">Copy</button></div>
     <nav aria-label="Project"><b>Project</b><a href="https://github.com/karthik1122-code/agentgate">Source code</a><a href="#guarantees">What is tested</a><a href="#limits">Limits</a><a href="https://karthikuppari.vercel.app/">Built by Karthik Uppari</a></nav>
   </div>
   <div class="sign"><div class="wordmark" aria-hidden="true">Signoff</div><canvas id="pad" aria-hidden="true"></canvas><div class="signline"><span id="pad-tip">Sign here with your pointer. Nothing is saved.</span><button id="pad-clear" type="button" hidden>Clear</button></div></div>
-  <p class="fine">Painting: <i>Waterloo Bridge, Sunlight Effect</i>, Claude Monet, 1903, Art Institute of Chicago, public domain.</p>
 </footer>
 <script src="/landing.js" type="module"></script>
 </body>

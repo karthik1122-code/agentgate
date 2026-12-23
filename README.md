@@ -28,7 +28,7 @@ npm run adversarial       # prints the table below
 | `POST /api/play/run` | run a scripted agent through the gate and return its hash-chained log (`approve: true` plays the approver) |
 | `POST /api/play/verify` | re-check a chain a visitor edited and say where it first breaks |
 
-The queue on the first screen sends real calls to `POST /api/play/check`. A held call is approved by sliding a pen along the line, or with the arrow keys. Page motion uses [Motion](https://motion.dev) (MIT, bundled into `public/motion.js`) and is off when the visitor asks for reduced motion. The painting is *Waterloo Bridge, Sunlight Effect* by Claude Monet (1903), a public-domain image from the Art Institute of Chicago.
+The line above the keyboard on the first screen sends real calls to `POST /api/play/check`. When a call is held, the red key rises and the page waits: press it, or tab to it and press Enter, to approve. The keyboard is a 3D model made for this project and rendered in Blender in five positions; `public/keys.json` holds each key's outline so the page can press one at a time. Page motion uses [Motion](https://motion.dev) (MIT, bundled into `public/motion.js`) and is off when the visitor asks for reduced motion.
 
 It stores nothing and is rate limited per client (`PLAY_RATE_LIMIT`, default 60 a minute). `test/play.test.mjs` checks that its decisions and log events match a real runtime run for every scenario.
 
