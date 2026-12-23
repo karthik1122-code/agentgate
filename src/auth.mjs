@@ -35,6 +35,7 @@ export function createMemoryAuthStore() {
     async listUsers() { return [...users.values()].sort((a, b) => a.created_at.localeCompare(b.created_at)).map(x => ({ ...x })); },
     async deleteUser(id) { users.delete(id); for (const [k, s] of sessions) if (s.user_id === id) sessions.delete(k); },
     async setRole(id, role) { const x = users.get(id); if (x) x.role = role; },
+    async setPassword(id, hash, keep) { const x = users.get(id); if (x) x.password_hash = hash; for (const [k, s] of sessions) if (s.user_id === id && k !== keep) sessions.delete(k); },
     async createSession(s) { sessions.set(s.token_hash, { ...s }); },
     async getSession(tokenHash) { const s = sessions.get(tokenHash); return s ? { ...s } : null; },
     async deleteSession(tokenHash) { sessions.delete(tokenHash); },
@@ -58,6 +59,7 @@ export async function createPostgresAuthStore(pool) {
     async listUsers() { return (await pool.query('SELECT * FROM users ORDER BY created_at')).rows.map(toUser); },
     async deleteUser(id) { await pool.query('DELETE FROM users WHERE id = $1', [id]); },
     async setRole(id, role) { await pool.query('UPDATE users SET role = $2 WHERE id = $1', [id, role]); },
+    async setPassword(id, hash, keep) { await pool.query('WITH u AS (UPDATE users SET password_hash = $2 WHERE id = $1) DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $3', [id, hash, keep]); },
     async createSession(s) { await pool.query('INSERT INTO sessions (token_hash,user_id,expires_at) VALUES ($1,$2,$3)', [s.token_hash, s.user_id, s.expires_at]); },
     async getSession(h) { const r = (await pool.query('SELECT * FROM sessions WHERE token_hash = $1', [h])).rows[0]; return r ? { token_hash: r.token_hash, user_id: r.user_id, expires_at: Number(r.expires_at) } : null; },
     async deleteSession(h) { await pool.query('DELETE FROM sessions WHERE token_hash = $1', [h]); },
@@ -130,6 +132,16 @@ export function createAuth({ db, now = () => Date.now(), sessionHours = 12, maxF
       if (!s) return null;
       if (s.expires_at <= now()) { await db.deleteSession(s.token_hash); return null; }
       return publicUser(await db.getUser(s.user_id));
+    },
+    /** Needs the current password, and wrong tries count towards the same lock as signing in. Every other device is signed out. */
+    async changePassword(id, current, next, token, ip = 'unknown') {
+      const user = await db.getUser(id); if (!user) throw new AuthError('not_found', 'user not found');
+      const k = key(user.email, ip);
+      if (locked(k)) throw new AuthError('locked', `too many failed attempts; try again in ${lockMinutes} minutes`);
+      if (!(await verifyPassword(String(current ?? ''), user.password_hash))) { fail(k); throw new AuthError('wrong_password', 'your current password is wrong'); }
+      if (typeof next !== 'string' || next.length < 10 || next.length > 200) throw new AuthError('weak_password', 'password must be 10 to 200 characters');
+      failures.delete(k);
+      await db.setPassword(id, await hashPassword(next), sha(token));
     },
     async logout(token) { if (token) await db.deleteSession(sha(token)); },
     async listUsers() { return (await db.listUsers()).map(publicUser); },

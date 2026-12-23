@@ -83,6 +83,8 @@ else test('postgres auth store: setup, login, session expiry, duplicate email, d
     const vs = await auth.login('v@example.com', 'viewer-password-1');
     await auth.deleteUser(v.id, admin.id);
     assert.equal(await auth.userFromToken(vs.token), null);
+    await auth.changePassword(admin.id, good.password, 'a brand new password', s.token); assert.ok(await auth.userFromToken(s.token));
+    assert.equal((await auth.login('ada@example.com', 'a brand new password')).user.id, admin.id);
     t += 2 * 3600_000; assert.equal(await auth.userFromToken(s.token), null);
   } finally { await pool.end(); }
 });
@@ -111,4 +113,17 @@ test('setRole: admin can promote, not self, not the last admin', async () => {
   assert.equal(second.role, 'admin');
   await auth.setRole(admin.id, 'viewer', v.id);
   await assert.rejects(auth.setRole(v.id, 'viewer', admin.id), e => e.code === 'self_role' || e.code === 'last_admin');
+});
+
+test('changing a password needs the old one, signs out other devices and counts wrong tries', async () => {
+  const auth = createAuth({ db: createMemoryAuthStore() });
+  await auth.setup({ email: 'a@example.com', name: 'A', password: 'first password' });
+  const one = await auth.login('a@example.com', 'first password'), two = await auth.login('a@example.com', 'first password');
+  await assert.rejects(auth.changePassword(one.user.id, 'nope', 'second password', one.token), { code: 'wrong_password' });
+  await assert.rejects(auth.changePassword(one.user.id, 'first password', 'short', one.token), { code: 'weak_password' });
+  await auth.changePassword(one.user.id, 'first password', 'second password', one.token);
+  assert.ok(await auth.userFromToken(one.token)); assert.equal(await auth.userFromToken(two.token), null);
+  await assert.rejects(auth.login('a@example.com', 'first password'), { code: 'bad_credentials' }); assert.ok(await auth.login('a@example.com', 'second password'));
+  for (let i = 0; i < 5; i++) await assert.rejects(auth.changePassword(one.user.id, 'nope', 'third password', one.token));
+  await assert.rejects(auth.changePassword(one.user.id, 'second password', 'third password', one.token), { code: 'locked' });
 });

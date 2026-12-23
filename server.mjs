@@ -46,7 +46,7 @@ const cookieOf = req => { const m = /(?:^|;\s*)ag_session=([\w-]+)/.exec(req.hea
 const secure = req => process.env.NODE_ENV === 'production' || req.headers['x-forwarded-proto'] === 'https';
 const setCookie = (req, token, maxAge) => `ag_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${secure(req) ? '; Secure' : ''}`;
 const DEMO_USER = { id: 'demo', email: 'demo@local', name: 'Demo', role: 'admin' };
-const authStatus = code => ({ bad_credentials: 401, locked: 429, already_set_up: 409, email_taken: 409, not_found: 404, self_delete: 409, last_admin: 409, needs_setup: 409, signup_limited: 429, self_role: 409 }[code] || 400);
+const authStatus = code => ({ bad_credentials: 401, wrong_password: 403, locked: 429, already_set_up: 409, email_taken: 409, not_found: 404, self_delete: 409, last_admin: 409, needs_setup: 409, signup_limited: 429, self_role: 409 }[code] || 400);
 
 const summary = state => ({ runId: state.runId, planner: state.planner, actor: state.actor, status: state.status, abortReason: state.abortReason, calls: state.calls.map(c => ({ id: c.id, tool: c.tool, args: c.args, facts: c.facts, hash: c.hash, state: c.state, decision: c.decision, outcome: c.outcome, approval: c.approval })), denials: state.denials });
 async function runView(id) {
@@ -83,6 +83,11 @@ async function route(req, res, url) {
   }
   if (AUTH_ON && req.method === 'POST' && url.pathname === '/api/auth/logout') { await auth.logout(token); return send(res, 200, { ok: true }, { 'set-cookie': setCookie(req, '', 0) }); }
   if (!user) return send(res, 401, { error: 'sign_in_required' });
+  if (AUTH_ON && req.method === 'POST' && url.pathname === '/api/auth/password') {
+    const body = await readJson(req);
+    try { await auth.changePassword(user.id, body.current, body.next, token, clientIp(req)); return send(res, 200, { ok: true }); }
+    catch (e) { if (e instanceof AuthError) return send(res, authStatus(e.code), { error: e.code, message: e.message }); throw e; }
+  }
   const need = role => { if (auth.can(user, role)) return false; send(res, 403, { error: 'forbidden', message: `this needs the ${role} role` }); return true; };
   if (url.pathname === '/api/users' || /^\/api\/users\/[\w-]+$/.test(url.pathname)) {
     if (need('admin')) return true;

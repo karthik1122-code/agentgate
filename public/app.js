@@ -110,8 +110,16 @@ function shell() {
     el('div', { class: 'sr' }, el('span', {}, el('kbd', {}, '⌘K'), ' commands'), view === 'approvals' ? el('span', {}, el('kbd', {}, 'A'), ' approve ', el('kbd', {}, 'R'), ' reject ', el('kbd', {}, 'J'), el('kbd', {}, 'K'), ' move') : null));
   const initials = me.user.name.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
   $('who').replaceChildren(...live([
-    el('span', { class: 'avatar' }, initials), el('div', { class: 't' }, el('b', {}, me.user.name), el('span', {}, me.authEnabled ? me.user.role : 'demo mode')),
+    ...(kids => (me.authEnabled ? [el('button', { class: 'acct', type: 'button', title: 'Change your password', 'aria-label': `${me.user.name}, ${me.user.role}. Change your password`, onclick: passwordDialog }, kids)] : kids))([el('span', { class: 'avatar' }, initials), el('div', { class: 't' }, el('b', {}, me.user.name), el('span', {}, me.authEnabled ? me.user.role : 'demo mode'))]),
     me.authEnabled ? el('button', { class: 'btn ghost sm', type: 'button', 'aria-label': 'Sign out', title: 'Sign out', onclick: signOut }, icon('logout')) : null]));
+}
+function passwordDialog() {
+  const f = (id, label, auto) => el('div', { class: 'field' }, el('label', { for: id }, label), el('input', { id, type: 'password', autocomplete: auto }));
+  const err = el('p', { class: 'err', role: 'alert' }), go = el('button', { class: 'btn primary', type: 'submit' }, 'Change password');
+  const form = el('form', { novalidate: true }, el('h2', {}, 'Change your password'), el('p', { class: 'cap' }, 'Your other devices will be signed out.'), f('pw-now', 'Current password', 'current-password'), f('pw-new', 'New password (10 characters or more)', 'new-password'), err, el('div', { class: 'actions' }, go, el('button', { class: 'btn', type: 'button', onclick: () => d.close() }, 'Cancel')));
+  const d = el('dialog', { class: 'pwd', 'aria-label': 'Change your password' }, form);
+  form.addEventListener('submit', async e => { e.preventDefault(); err.textContent = ''; go.disabled = true; try { await api('/api/auth/password', { method: 'POST', body: { current: $('pw-now').value, next: $('pw-new').value } }); d.close(); toast('Password changed'); } catch (x) { err.textContent = x.message; } finally { go.disabled = false; } });
+  d.addEventListener('close', () => d.remove()); document.body.append(d); d.showModal(); $('pw-now').focus();
 }
 async function signOut() { await api('/api/auth/logout', { method: 'POST', body: {} }); me = null; await boot(); }
 const head = (title, sub, ...right) => el('div', { class: 'head' }, el('div', {}, el('h1', {}, title), sub ? el('p', {}, sub) : null), el('div', { class: 'actions' }, right));
@@ -300,6 +308,7 @@ function commands() {
   if (can('approver')) for (const s of scenarios) c.push({ label: `Run: ${s.title}`, ic: 'bolt', hint: 'Agent', run: () => startScenario(s.id) });
   c.push({ label: isLight() ? 'Switch to dark theme' : 'Switch to light theme', ic: isLight() ? 'moon' : 'sun', hint: 'Theme', run: () => { setTheme(isLight() ? 'dark' : 'light'); shell(); } });
   if (health) c.push({ label: 'Copy policy version', ic: 'copy', hint: 'Policy', run: () => copy(health.policyHash, 'Version copied') });
+  if (me.authEnabled) c.push({ label: 'Change password', ic: 'approvals', hint: 'Account', run: passwordDialog });
   if (me.authEnabled) c.push({ label: 'Sign out', ic: 'logout', hint: 'Account', run: signOut });
   return c;
 }
@@ -322,9 +331,24 @@ async function refresh() {
   shell();
   if (firstPaint) { skeleton(); firstPaint = false; }
   const f = can('admin') || view !== 'team' ? VIEWS[view] : viewOverview;
-  await f(); lastLoad = Date.now();
+  await f(); lastLoad = drawn = Date.now();
 }
-function route() { const h = location.hash.slice(1); view = VIEWS[h] ? h : 'overview'; firstPaint = true; document.title = `${NAV.find(n => n[0] === view)[1]} · Signoff`; deskActions = null; refresh(); }
+/** The five-second check. It redraws the page only when the data moved, so an open detail or a half-typed form is never wiped. */
+let seen = '', drawn = Date.now();
+const SOURCE = { overview: '/api/stats', runs: '/api/runs' };
+async function poll() {
+  if (!me || !me.user || document.hidden) return;
+  try {
+    const [held, extra] = await Promise.all([api('/api/approvals'), SOURCE[view] ? api(SOURCE[view]) : null]), now = JSON.stringify([held.map(key), extra]);
+    lastLoad = Date.now();
+    const ids = JSON.stringify(held.map(key)), quiet = !seen && ids === JSON.stringify(pending.map(key)), idle = Date.now() - drawn > 60000;
+    if (quiet) { seen = now; return; } if (now === seen && !idle) return;
+    const page = $('view'), busy = [...page.querySelectorAll('input,textarea')].some(i => i.value !== i.defaultValue) || page.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+    if (busy || ((view === 'team' || view === 'sandbox' || view === 'policy') || (now === seen && page.querySelector('details[open]')))) { if (ids !== JSON.stringify(pending.map(key))) { pending = held; shell(); } if (!busy) seen = now; return; }
+    seen = now; await refresh();
+  } catch { /* the next check tries again */ }
+}
+function route() { seen = ''; const h = location.hash.slice(1); view = VIEWS[h] ? h : 'overview'; firstPaint = true; document.title = `${NAV.find(n => n[0] === view)[1]} · Signoff`; deskActions = null; refresh(); }
 addEventListener('hashchange', route);
 addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('pal').classList.contains('on') ? palClose() : palOpen(); return; }
@@ -360,7 +384,7 @@ async function boot() {
   health = await api('/api/health').catch(() => null);
   scenarios = await api('/api/scenarios').catch(() => []);
   route();
-  timer = setInterval(() => { const a = document.activeElement; if (a && a.closest && a.closest('#view') && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return; refresh(); }, 5000);
+  timer = setInterval(poll, 5000);
   tick = setInterval(() => { document.querySelectorAll('[data-exp]').forEach(paint); const u = $('upd'); if (u) { const s = Math.round((Date.now() - lastLoad) / 1000); u.textContent = s < 3 ? 'just now' : `${s}s ago`; } }, 1000);
 }
 boot();
