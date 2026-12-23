@@ -186,3 +186,29 @@ h3{font:600 16px/1.3 var(--sans)}
 .hero-sub{grid-template-columns:minmax(0,1fr);align-items:start;gap:0}
 .hero-sub .cta{margin-top:clamp(22px,2.6vw,32px)}
 .hero-sub p{max-width:34em}
+
+/* The checkpoint: the first screen is the gate. */
+.landing .hero{position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:space-between;min-height:calc(100svh - 62px);padding:0;background:#0d0d09;color:#f5f2e8;overflow:clip}
+.landing .hero::before{display:none}
+#road{position:absolute;inset:0;width:100%;height:100%;z-index:-1;display:block}
+.hero-in{padding-top:clamp(24px,4.6vh,48px)}
+.landing .hero h1{font-size:clamp(50px,7.1vw,116px);margin:0;max-width:13ch;color:#f5f2e8}
+.landing .hero .lede{color:#d2cebd;margin:16px 0 0;max-width:46ch;font-size:clamp(17px,1.35vw,19px)}
+.hud{background:linear-gradient(transparent,#0d0d09e6 46%);padding:40px 0 26px}
+.hud-in{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:20px 48px;align-items:end}
+.hud-w{font:900 clamp(52px,5.6vw,84px)/.86 var(--display);text-transform:uppercase;margin:0;color:#f5f2e8}
+[data-state=allow] .hud-w,[data-state=approved] .hud-w{color:var(--lamp-allow)}[data-state=hold] .hud-w{color:var(--lamp-hold)}[data-state=deny] .hud-w{color:var(--lamp-deny)}
+.hud-r{margin:10px 0 0;font-size:17px;line-height:1.45;color:#e4e0d0;min-height:2.9em;max-width:44ch;text-wrap:pretty}
+.hud .v-btns{margin-top:12px}.hud-v{min-height:150px;display:flex;flex-direction:column;justify-content:flex-end}
+.hud-p{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.hud .pre{min-height:44px;padding:0 16px;font-size:15px;background:#1b1a13;color:#f5f2e8;border-color:#5a5744}.hud .pre:hover{background:#2a2819}.hud .pre[aria-pressed=true]{background:#ffd21f;color:#171200;border-color:#ffd21f}
+.own{padding-top:clamp(56px,7vw,96px)}
+/* Reading sizes: nothing below 13px. */
+.landing :is(.chip,.rule,.tag,.mono,.pfoot,.runmeta,.tl span,.gl code,.car code,.car .sub,.ptable td.mono,.ptable .when,.ptable code){font-size:13px}
+@media (max-width:760px){
+ .landing .hero{min-height:0}.landing .hero h1{font-size:clamp(46px,14.6vw,72px)}
+ #road{position:relative;order:1;height:300px;margin-top:12px}.hero-in{order:0}.hud{order:2;padding:14px 0 28px;background:none}
+ .hud-in{grid-template-columns:minmax(0,1fr)}.hud-v{min-height:0}.hud-p{justify-content:flex-start}
+}
+.landing :is(.v-facts dt,.v-facts pre,.v-facts code,.gl code,.car .cs,.car .cd,.call-list .n,.ptable th){font-size:13px}
+.landing .gate .pre{min-height:40px;font-size:14px}

@@ -28,6 +28,10 @@ npm run adversarial       # prints the table below
 
 It stores nothing and is rate limited per client (`PLAY_RATE_LIMIT`, default 60 a minute). `test/play.test.mjs` checks that its decisions and log events match a real runtime run for every scenario.
 
+### The checkpoint
+
+The first screen is a 3D road checkpoint where each truck is one tool call. `public/checkpoint.js` draws it and decides nothing: the page sends the call to `/api/play/check`, and the barrier follows the answer. If WebGL is missing the scene is left out and the buttons, verdict and approval still work. With reduced motion the truck and barrier jump to their final place. `public/three.js` holds only the parts of three.js that are used; the command that builds it is at the top of `scripts/three-parts.mjs`.
+
 ## Deploy
 
 The dashboard is stateful (a simulated world in memory, a timer that expires old approvals, Postgres for runs and accounts), so it needs a long-running Node host. The playground is stateless, so it can run anywhere.

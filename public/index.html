@@ -44,31 +44,25 @@
 </header>
 
 <main>
-<section class="hero">
-  <div class="wrap">
+<section class="hero" id="hero" data-state="idle">
+  <canvas id="road" role="img" aria-label="A road checkpoint at night. Each truck is one tool call, stopped at a barrier until the policy answers."></canvas>
+  <div class="wrap hero-in">
     <h1>Every agent action stops at the gate.</h1>
-    <div class="hero-sub">
-      <p class="lede">AgentGate checks each tool call an AI agent makes against a policy you can read. Safe calls run. Risky ones wait for a person. Every step goes into a log that shows if anyone edits it.</p>
-      <div class="cta">
-        <a class="btn primary lg" href="/app">Open the dashboard</a>
-        <a class="btn lg" href="#runs">Watch a run</a>
-      </div>
-    </div>
+    <p class="lede">Each truck is a tool call an AI agent wants to make. The policy lets it through, turns it away, or holds it for a person.</p>
   </div>
+  <div class="hud"><div class="wrap hud-in">
+    <div class="hud-v" aria-live="polite"><p class="hud-w" id="h-word">Waiting</p><p class="hud-r" id="h-reason">Send a call and the real policy engine answers.</p>
+      <div class="v-btns" id="h-human" hidden><button class="btn ok" id="h-approve" type="button">Approve it</button><button class="btn no" id="h-reject" type="button">Reject it</button></div></div>
+    <div class="hud-p" role="group" aria-label="Send a call" id="h-presets"></div>
+  </div></div>
+</section>
 
+<section class="sec own" aria-labelledby="gate-h">
   <div class="wrap">
     <section class="gate" id="gate" tabindex="-1" data-state="idle" aria-labelledby="gate-h">
       <div class="gate-top">
-        <h2 id="gate-h">Send a call through the gate</h2>
+        <h2 id="gate-h">Write your own call</h2>
         <span class="chip" id="pol-chip">connecting to the policy engine</span>
-      </div>
-      <div class="lane" aria-hidden="true">
-        <div class="node agent"><b>Agent</b><span>proposes</span></div>
-        <div class="rail"></div>
-        <div class="mast"><span class="lamp l-deny"></span><span class="lamp l-hold"></span><span class="lamp l-allow"></span></div>
-        <div class="arm"></div>
-        <div class="node world"><b>World</b><span>simulated</span></div>
-        <div class="token" id="token"><b id="tk-tool">read_file</b><span id="tk-arg">workspace/report.md</span></div>
       </div>
       <div class="gate-grid">
         <div class="col-call">
