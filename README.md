@@ -1,6 +1,8 @@
-# AgentGate
+# <img src="public/icon.svg" width="28" alt=""> Signoff
 
-A policy gate and approval runtime for AI agent tool calls. An agent proposes a call. AgentGate canonicalises it, judges it against a JSON policy (default **deny**), asks a human when the policy says so, executes it at most once, and records every step in a hash-chained log.
+Formerly AgentGate. The repository and the demo address keep the old name so existing links work.
+
+A policy gate and approval runtime for AI agent tool calls. An agent proposes a call. Signoff canonicalises it, judges it against a JSON policy (default **deny**), asks a human when the policy says so, executes it at most once, and records every step in a hash-chained log.
 
 The agents in this repo are **scripted** (`src/scenarios.mjs`), not language models. The product is the gate. A model-driven planner would implement the same `next({ input, history })` interface; that is not built yet. The world (files, outbox, refund ledger, commands) is simulated: nothing sends email, moves money or runs a shell.
 
@@ -25,6 +27,8 @@ npm run adversarial       # prints the table below
 | `POST /api/play/check` | judge one call: effect, rules matched, canonical form, call hash |
 | `POST /api/play/run` | run a scripted agent through the gate and return its hash-chained log (`approve: true` plays the approver) |
 | `POST /api/play/verify` | re-check a chain a visitor edited and say where it first breaks |
+
+The line above the keyboard on the first screen sends real calls to `POST /api/play/check`. When a call is held, the red key rises and the page waits: press it, or tab to it and press Enter, to approve. The keyboard is a 3D model made for this project and rendered in Blender in five positions; `public/keys.json` holds each key's outline so the page can press one at a time. Page motion uses [Motion](https://motion.dev) (MIT, bundled into `public/motion.js`) and is off when the visitor asks for reduced motion.
 
 It stores nothing and is rate limited per client (`PLAY_RATE_LIMIT`, default 60 a minute). `test/play.test.mjs` checks that its decisions and log events match a real runtime run for every scenario.
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * A small AI agent whose every tool call goes through AgentGate before anything "runs".
+ * A small AI agent whose every tool call goes through Signoff before anything "runs".
  *
  *   node examples/agent.mjs --task "Refund pay_AB12CD34 for ₹500 and email the team"   (needs GEMINI_API_KEY)
  *   node examples/agent.mjs --mock prompt-injection                                    (no key, no network)

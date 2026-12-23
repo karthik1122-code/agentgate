@@ -27,7 +27,7 @@ const SETUP_TOKEN = process.env.SETUP_TOKEN || '';
 const auth = createAuth({ db: store._pool ? await createPostgresAuthStore(store._pool) : createMemoryAuthStore() });
 
 const MAX_BODY = 8 * 1024;
-const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
+const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png' };
 const headers = {
   'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer',
   'content-security-policy': "default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'",
@@ -185,4 +185,4 @@ const server = createServer(async (req, res) => {
 
 setInterval(() => auth.sweep().catch(() => {}), 600_000).unref();
 setInterval(() => runtime.expireStale().catch(e => console.error('expireStale failed:', e.message)), 30_000).unref();
-server.listen(port, () => console.log(`AgentGate ready at http://localhost:${port} (${store.kind}, auth: ${AUTH_ON ? 'accounts' : 'OFF (demo)'})`));
+server.listen(port, () => console.log(`Signoff ready at http://localhost:${port} (${store.kind}, auth: ${AUTH_ON ? 'accounts' : 'OFF (demo)'})`));

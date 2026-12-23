@@ -1,9 +1,9 @@
-# EXPLAIN.md: AgentGate, for the person who built it
+# EXPLAIN.md: Signoff, for the person who built it
 
 Read this out loud before every interview. If you cannot explain a section without looking, open the file it names.
 
 ## The 30-second version
-AI agents call tools: send email, issue refunds, write files. AgentGate sits between the agent and those tools. Each call is cleaned up, checked against a JSON policy that denies by default, held for a human if the policy says so, executed at most once, and written to a hash-chained log. The agent is untrusted; the gate is the product.
+AI agents call tools: send email, issue refunds, write files. Signoff sits between the agent and those tools. Each call is cleaned up, checked against a JSON policy that denies by default, held for a human if the policy says so, executed at most once, and written to a hash-chained log. The agent is untrusted; the gate is the product.
 
 ## The 2-minute version
 1. The agent proposes `{tool, args}`. `prepareCall` (tools.mjs) validates and canonicalises the args: resolves paths, decodes percent-escapes, folds case, and computes facts like "is a dotfile", "has shell metacharacters", "looks like a secret".
