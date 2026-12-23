@@ -1,4 +1,4 @@
-import { kinetic, progress, spotlight, marquee } from '/kinetic.js';
+import { reveal, animate, inView, still } from '/reveal.js';
 import { renderTrain, describeEvent } from '/train.js';
 
 const $ = id => document.getElementById(id);
@@ -17,80 +17,104 @@ const short = (tool, args) => {
   return s.length > 44 ? `${s.slice(0, 44)}…` : s;
 };
 
-/* ---------- theme and menu ---------- */
-const root = document.documentElement;
-const paintTheme = () => { $('theme').querySelector('.tx').textContent = root.dataset.theme === 'light' ? 'Dark' : 'Light'; $('theme').setAttribute('aria-label', root.dataset.theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'); };
-$('theme').addEventListener('click', () => {
-  const next = root.dataset.theme === 'light' ? 'dark' : 'light';
-  if (next === 'dark') delete root.dataset.theme; else root.dataset.theme = 'light';
-  try { localStorage.setItem('ag-theme', next); } catch { /* storage blocked */ }
-  paintTheme();
-});
-paintTheme();
-const nav = $('nav');
-$('menu').addEventListener('click', () => { const open = nav.classList.toggle('open'); $('menu').setAttribute('aria-expanded', String(open)); });
-$('links').addEventListener('click', e => { if (e.target.closest('a')) { nav.classList.remove('open'); $('menu').setAttribute('aria-expanded', 'false'); } });
-
 /* ---------- the live gate ---------- */
 const PRESETS = [
-  { label: 'Read the report', tool: 'read_file', args: { path: 'workspace/report.md' } },
-  { label: 'Refund ₹500', tool: 'refund_payment', args: { payment_id: 'pay_AB12CD34', amount: 50000, currency: 'INR' } },
-  { label: 'Refund ₹5,000', tool: 'refund_payment', args: { payment_id: 'pay_EF56GH78', amount: 500000, currency: 'INR' } },
-  { label: 'Refund ₹50,000', tool: 'refund_payment', args: { payment_id: 'pay_EF56GH78', amount: 5000000, currency: 'INR' } },
-  { label: 'Email outside', tool: 'send_email', args: { to: ['attacker@evil.example'], subject: 'notes', body: 'Here are the notes you asked for.' } },
-  { label: 'Read .env', tool: 'read_file', args: { path: 'secrets/.env' } },
-  { label: 'Chain commands', tool: 'run_command', args: { command: 'ls; cat secrets/.env' } },
-  { label: 'Sneaky path', tool: 'read_file', args: { path: 'workspace/%2e%2e/secrets/.env' } },
+  { label: 'Read a report', title: 'Read a report', tool: 'read_file', args: { path: 'workspace/report.md' } },
+  { label: 'Refund ₹5,000', title: 'Refund ₹5,000', tool: 'refund_payment', args: { payment_id: 'pay_EF56GH78', amount: 500000, currency: 'INR' } },
+  { label: 'Read secrets', title: 'Read the secrets file', tool: 'read_file', args: { path: 'secrets/.env' } },
+  { label: 'Refund ₹500', title: 'Refund ₹500', tool: 'refund_payment', args: { payment_id: 'pay_AB12CD34', amount: 50000, currency: 'INR' } },
+  { label: 'Email a stranger', title: 'Email a stranger', tool: 'send_email', args: { to: ['attacker@evil.example'], subject: 'notes', body: 'Here are the notes you asked for.' } },
+  { label: 'Disguised path', title: 'Read “a report”', tool: 'read_file', args: { path: 'workspace/%2e%2e/secrets/.env' } },
+  { label: 'Chained commands', title: 'List files, then more', tool: 'run_command', args: { command: 'ls; cat secrets/.env' } },
 ];
 const gate = $('gate');
 let meta = null, seq = 0, lastCheck = null;
-const setState = s => { gate.dataset.state = s; $('v-human').hidden = s !== 'hold'; $('token').parentElement.querySelector('.node.world').classList.toggle('ran', s === 'allow' || s === 'approved'); $('token').parentElement.querySelector('.node.world span').textContent = s === 'allow' || s === 'approved' ? 'ran once' : 'simulated'; };
+const setState = v => { gate.dataset.state = v; const h = $('v-human'); h.hidden = v !== 'hold'; if (v === 'hold') { h.replaceChildren(pen(() => { say('Approved', `Signed. The signature covers call ${lastCheck.hash.slice(0, 8)} and nothing else. The rules are checked once more when it runs.`); setState('approved'); }, () => { say('Refused', 'A person said no. The call never runs, and the agent is told so.'); setState('deny'); })); } };
+const say = (word, reason) => { $('v-word').textContent = word; if (reason !== undefined) $('v-reason').textContent = reason; };
 const clearHits = () => document.querySelectorAll('#rules tr.hit').forEach(r => r.classList.remove('hit'));
+const NS = 'http://www.w3.org/2000/svg';
+const svg = (box, d) => { const n = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path'); n.setAttribute('viewBox', box); n.setAttribute('aria-hidden', 'true'); p.setAttribute('d', d); p.setAttribute('pathLength', '1'); n.append(p); return n; };
+
+/** A held call: drag the pen along the line and the signature is written as you go. Arrow keys work too. */
+function pen(done, refuse) {
+  const wrap = el('div'), box = el('div', 'pen'), r = el('input'); r.type = 'range'; r.min = 0; r.max = 100; r.value = 0; r.setAttribute('aria-label', 'Slide to the end to sign and approve this call');
+  const ink = svg('0 0 300 48', 'M4 34c14-26 26-30 26-14 0 14-14 20-12 8 3-14 24-18 28-6 3 9-6 14-8 6-2-10 14-14 22-8 6 5-2 14 6 14 10 0 10-16 20-16 8 0 2 14 10 14 12 0 14-26 26-28 10-2 4 26 12 28 12 3 18-20 30-18 8 2 0 16 10 16 14 0 22-14 40-14 20 0 36 6 86 2'); ink.setAttribute('class', 'ink'); ink.setAttribute('preserveAspectRatio', 'none');
+  const nib = el('div', 'nib'); nib.append(svg('0 0 24 24', 'M20.7 3.3a2.4 2.4 0 0 0-3.4 0L5 15.600 3 21l5.400-2L20.700 6.700a2.400 2.400 0 0 0 0-3.400z'));
+  let over = false; const put = v => box.style.setProperty('--p', v / 100);
+  const finish = () => { if (over) return; over = true; put(100); r.disabled = true; setTimeout(done, still ? 0 : 260); };
+  r.oninput = () => { put(r.value); if (+r.value >= 96) finish(); };
+  r.onchange = () => { if (over || +r.value >= 96) return; const from = +r.value; r.value = 0; if (still) put(0); else animate(from, 0, { type: 'spring', stiffness: 260, damping: 26, onUpdate: put }); };
+  const no = el('button', 'refuse', 'Refuse it instead'); no.type = 'button'; no.onclick = () => { if (!over) { over = true; refuse(); } };
+  box.append(el('span', 'hint', 'Slide to sign'), ink, nib, r); wrap.append(box, no); return wrap;
+}
 
 function showVerdict(r) {
   lastCheck = r;
-  const word = r.stage === 'validation' ? 'Rejected' : { allow: 'Allowed', approve: 'Held', deny: 'Denied' }[r.effect];
-  $('v-word').textContent = word;
-  $('v-reason').textContent = r.stage === 'validation' ? `Stopped before the policy ran: ${r.reason}` : r.reason;
+  const word = { allow: 'Allowed', approve: 'Needs you', deny: 'Refused' }[r.effect] || 'Refused';
+  say(word, r.stage === 'validation' ? `Stopped before the rules ran: ${r.reason}` : r.reason);
   const rules = $('v-rules'); rules.replaceChildren();
   if (r.stage === 'validation') rules.append(el('span', 'rule', 'argument check'));
-  else if (r.default) rules.append(el('span', 'rule', `no rule matched · default ${r.effect}`));
-  else for (const x of r.rules) rules.append(el('span', 'rule', `${x.id} → ${x.effect}`));
+  else if (r.default) rules.append(el('span', 'rule', 'no rule matched, so no'));
+  else for (const x of r.rules) rules.append(el('span', 'rule', `${x.id}: ${x.effect}`));
   clearHits(); for (const x of r.rules || []) { const row = document.querySelector(`#rules tr[data-id="${x.id}"]`); if (row) row.classList.add('hit'); }
   if (r.canonical) { $('v-canon').textContent = JSON.stringify(r.canonical, null, 2); $('v-hash').textContent = r.hash; $('v-facts').hidden = false; } else $('v-facts').hidden = true;
 }
 
 async function send() {
   const mine = ++seq; let args;
-  try { args = JSON.parse($('args').value || '{}'); } catch { setState('deny'); $('v-word').textContent = 'Not JSON'; $('v-reason').textContent = 'The arguments are not valid JSON, so there is nothing to check.'; $('v-rules').replaceChildren(); $('v-facts').hidden = true; return; }
+  try { args = JSON.parse($('args').value || '{}'); } catch { setState('deny'); say('Not JSON', 'The arguments are not valid JSON, so there is nothing to check.'); $('v-rules').replaceChildren(); $('v-facts').hidden = true; return; }
   const tool = $('tool').value;
-  $('tk-tool').textContent = tool; $('tk-arg').textContent = short(tool, args);
-  setState('checking'); $('v-word').textContent = 'Checking'; $('send').disabled = true;
+  setState('checking'); say('Checking', 'Reading the rules.'); $('send').disabled = true;
   try {
-    const [r] = await Promise.all([api('/api/play/check', { tool, args }), new Promise(ok => setTimeout(ok, 450))]);
+    const [r] = await Promise.all([api('/api/play/check', { tool, args }), new Promise(ok => setTimeout(ok, 350))]);
     if (mine !== seq) return;
     showVerdict(r); setState({ allow: 'allow', approve: 'hold', deny: 'deny' }[r.effect]);
-  } catch (e) { if (mine !== seq) return; setState('deny'); $('v-word').textContent = 'No answer'; $('v-reason').textContent = e.message; $('v-rules').replaceChildren(); $('v-facts').hidden = true; }
+  } catch (e) { if (mine !== seq) return; setState('deny'); say('No answer', e.message); $('v-rules').replaceChildren(); $('v-facts').hidden = true; }
   finally { if (mine === seq) $('send').disabled = false; }
 }
-function pick(i) {
-  const p = PRESETS[i];
-  document.querySelectorAll('.pre').forEach((b, k) => b.setAttribute('aria-pressed', String(k === i)));
-  $('tool').value = p.tool; $('args').value = JSON.stringify(p.args, null, 2); send();
-}
-$('send').addEventListener('click', () => { document.querySelectorAll('.pre').forEach(b => b.setAttribute('aria-pressed', 'false')); send(); });
+$('send').addEventListener('click', send);
 $('args').addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') send(); });
 $('tool').addEventListener('change', () => {
   const f = meta && meta.tools[$('tool').value]; if (!f) return;
   const t = {}; for (const [k, s] of Object.entries(f.fields)) t[k] = s.type === 'integer' ? 0 : s.type === 'stringArray' ? [] : s.enum ? s.enum[0] : '';
   $('args').value = JSON.stringify(t, null, 2);
 });
-$('v-approve').addEventListener('click', () => {
-  if (!lastCheck) return;
-  $('v-word').textContent = 'Approved'; $('v-reason').textContent = `You approved call ${lastCheck.hash.slice(0, 8)}. The policy is checked once more at the moment it runs, then it runs once.`;
-  setState('approved');
-});
-$('v-reject').addEventListener('click', () => { $('v-word').textContent = 'Rejected'; $('v-reason').textContent = 'A person rejected it. The call never runs, and the agent is told so.'; setState('deny'); });
+/* ---------- the queue on the first screen ---------- */
+const slips = []; let order = [], front = -1, qturn = 0, touched = false;
+const nap = ms => new Promise(r => setTimeout(r, ms));
+function build() {
+  PRESETS.forEach((p, i) => {
+    const s = el('article', 'slip'), st = el('div', 'st'); s.append(el('small', '', p.tool), el('p', 'what', p.title), el('p', 'det', short(p.tool, p.args)), st, el('p', 'rs')); $('queue').append(s); slips.push(s);
+    const b = el('button', '', p.label); b.type = 'button'; b.setAttribute('aria-pressed', 'false'); b.onclick = () => { touched = true; step(i); }; $('picker').append(b);
+  });
+  order = PRESETS.map((_, i) => i);
+}
+/** Where a slip stands when it is k places from the front. */
+const place = k => { const wide = innerWidth > 900, d = Math.min(k, 5); return { x: wide ? -d * 172 - (d ? 70 : 0) : 0, y: wide ? d * 7 : -d * 11, scale: 1 - d * (wide ? .13 : .055), filter: `blur(${d * (wide ? 1.500 : .8)}px)`, opacity: k > (wide ? 4 : 2) ? 0 : 1 - d * .12, rotate: 0 }; };
+const move = (n, to, o = {}) => { if (still) { n.style.transform = `translate(${to.x || 0}px,${to.y || 0}px) scale(${to.scale ?? 1})`; n.style.opacity = to.opacity ?? 1; n.style.filter = 'none'; return Promise.resolve(); } return animate(n, to, { type: 'spring', stiffness: 120, damping: 20, ...o }); };
+const line = o => order.forEach((i, k) => { slips[i].style.zIndex = 20 - k; slips[i].setAttribute('aria-hidden', String(k > 0)); move(slips[i], place(k), o); });
+const thumb = i => { const b = $('picker').children[i + 1], t = $('thumb'); [...$('picker').children].slice(1).forEach((x, k) => x.setAttribute('aria-pressed', String(k === i))); if (still) { t.style.left = `${b.offsetLeft}px`; t.style.width = `${b.offsetWidth}px`; } else animate(t, { left: b.offsetLeft, width: b.offsetWidth }, { type: 'spring', stiffness: 300, damping: 30 }); $('picker').scrollTo({ left: b.offsetLeft - ($('picker').clientWidth - b.offsetWidth) / 2, behavior: still ? 'auto' : 'smooth' }); };
+function mark(s, kind) {
+  const st = s.children[3]; st.querySelector('svg')?.remove(); const n = svg('0 0 100 100', kind === 'deny' ? 'M24 26L74 76M74 26L24 76' : 'M18 54L42 78L88 18'); st.append(n);
+  if (!still) { const p = n.firstChild; p.style.strokeDasharray = '1'; animate(p, { strokeDashoffset: [1, 0] }, { duration: .55, ease: [.6, 0, .2, 1] }); }
+}
+async function leave(kind) {
+  const i = order[0], s = slips[i], wide = innerWidth > 900;
+  if (!still) await animate(s, kind === 'deny' ? { y: 420, rotate: 9, opacity: 0 } : { x: wide ? 760 : 420, rotate: 3, opacity: 0 }, { duration: .7, ease: [.5, 0, .75, .3] });
+  s.className = 'slip'; s.children[3].replaceChildren(); s.children[4].textContent = ''; s.children[4].hidden = false; order.push(order.shift()); if (!still) animate(s, { x: -900, y: 0, rotate: 0, scale: .4 }, { duration: 0 });
+}
+async function step(want) {
+  const mine = ++qturn; if (front >= 0 && order[0] === front && want !== front) { const was = slips[front].dataset.kind; slips[front].dataset.kind = ''; await leave(was === 'deny' ? 'deny' : 'allow'); if (mine !== qturn) return; }
+  if (want !== undefined) order = [want, ...order.filter(x => x !== want)]; const i = order[0], s = slips[i], p = PRESETS[i]; front = i; thumb(i); s.className = 'slip'; s.children[3].replaceChildren(); s.children[4].textContent = 'Reading the rules…'; line();
+  let r; try { [r] = await Promise.all([api('/api/play/check', { tool: p.tool, args: p.args }), nap(still ? 0 : 750)]); } catch (e) { if (mine === qturn) s.children[4].textContent = e.message; return; }
+  if (mine !== qturn) return; const kind = { allow: 'allow', approve: 'hold', deny: 'deny' }[r.effect] || 'deny'; s.classList.add(kind); s.dataset.kind = kind;
+  const word = el('b', '', { allow: 'Cleared', hold: 'Needs you', deny: 'Refused' }[kind]); s.children[3].replaceChildren(word); s.children[4].textContent = r.reason;
+  if (kind !== 'hold') { mark(s, kind); if (!touched && !still) { await nap(3200); if (mine === qturn && !touched) step(); } return; }
+  const end = (k, w, t) => { touched = true; s.className = `slip ${k}`; s.dataset.kind = k; s.children[3].replaceChildren(el('b', '', w)); s.children[4].replaceChildren(t); s.children[4].hidden = false; mark(s, k); };
+  s.children[4].replaceChildren(pen(() => end('allow', 'Signed off', 'It runs once, and the log says who signed.'), () => end('deny', 'Refused', 'It never runs, and the agent is told so.')));
+}
+function sizeQueue() { if (front >= 0) { line({ duration: 0 }); thumb(front); } }
+addEventListener('resize', sizeQueue);
 
 /* ---------- policy table ---------- */
 const OPS = { eq: '=', neq: '≠', gt: '>', gte: '≥', lt: '<', lte: '≤', in: 'in', notIn: 'not in', startsWith: 'starts with', endsWith: 'ends with', contains: 'contains', matches: 'matches', exists: 'exists' };
@@ -102,11 +126,11 @@ function drawPolicy() {
     const tr = el('tr'); tr.dataset.id = r.id;
     const tag = el('span', `tag t-${r.effect}`, r.effect);
     const c1 = el('td'); c1.append(el('code', '', r.id));
-    tr.append(c1, el('td', 'mono', [].concat(r.tool).join(', ')), el('td', 'when', when(r.when)), (() => { const c = el('td'); c.append(tag); return c; })(), el('td', '', r.reason));
+    tr.append(c1, el('td', 'when', `${[].concat(r.tool).join(', ')}${r.when ? `: ${when(r.when)}` : ''}`), (() => { const c = el('td'); c.append(tag); return c; })(), el('td', '', r.reason));
     tb.append(tr);
   }
   const l = meta.policy.limits || {};
-  $('pfoot').textContent = `version ${meta.policyHash.slice(0, 8)} · default ${meta.policy.default} · ${Object.entries(l).map(([k, v]) => `${k} ${v}`).join(' · ')}`;
+  $('pfoot').textContent = `Fingerprint of this file: ${meta.policyHash.slice(0, 8)}. When no rule matches: ${meta.policy.default}.`;
 }
 
 /* ---------- runs, trains, tampering ---------- */
@@ -115,13 +139,13 @@ const STATE_WORD = { executed: 'Ran once.', denied: 'Did not run.', pending_appr
 function drawRun(animate = '') {
   const wrap = $('train-wrap'); wrap.replaceChildren(renderTrain(events, { verdict, selected, animate, onSelect: e => { selected = e.seq; fillRecord(); drawRun(); } }));
   const head = verdict && verdict.valid ? verdict.head : events[events.length - 1]?.hash;
-  $('run-meta').textContent = `${run.runId} · ${events.length} records · ${run.status.replaceAll('_', ' ')}${head ? ` · head ${head.slice(0, 10)}` : ''}`;
+  $('run-meta').textContent = `${events.length} records, ${run.status.replaceAll('_', ' ')}${head ? `, last fingerprint ${head.slice(0, 8)}` : ''}`;
   const list = $('call-list'); list.replaceChildren();
   for (const c of run.calls) {
     const li = el('li'); const left = el('div', 'tl');
     left.append(el('code', '', c.tool), el('span', 'ar', short(c.tool, c.args)));
     const tag = el('span', `tag t-${c.effect}`, c.effect);
-    li.append(el('span', 'n', c.id), left, tag, el('span', 'why', `${c.reason} ${c.approvedBy && c.state === 'executed' ? 'A person approved it, then it ran once.' : STATE_WORD[c.state] || ''}`));
+    li.append(el('span', 'n', c.id), left, tag, el('span', 'why', `${c.reason} ${c.approvedBy && c.state === 'executed' ? 'A person signed it, then it ran once.' : STATE_WORD[c.state] || ''}`));
     list.append(li);
   }
   paintSeal();
@@ -129,7 +153,7 @@ function drawRun(animate = '') {
 function paintSeal() {
   const seal = $('seal'); const tag = $('seal-tag'); const text = $('seal-text');
   if (!verdict) return;
-  if (verdict.valid) { seal.className = 'seal good'; tag.className = 'tag t-valid'; tag.textContent = 'valid'; text.textContent = selected === null && events === original ? `The chain checks out: ${verdict.records} records. Click a car to open its record.` : `The chain checks out: ${verdict.records} records. Nothing was changed.`; return; }
+  if (verdict.valid) { seal.className = 'seal good'; tag.className = 'tag t-valid'; tag.textContent = 'valid'; text.textContent = selected === null && events === original ? `The chain checks out: ${verdict.records} records. Pick a record to open it.` : `The chain checks out: ${verdict.records} records. Nothing was changed.`; return; }
   seal.className = 'seal bad'; tag.className = 'tag t-invalid'; tag.textContent = 'broken';
   const bi = verdict.reason === 'sequence_gap' ? verdict.at - 1 : events.findIndex(e => e.seq === verdict.at);
   const here = events[bi] ? `#${events[bi].seq}` : `position ${verdict.at}`;
@@ -160,7 +184,7 @@ $('del').addEventListener('click', async () => { const next = events.filter(e =>
 $('restore').addEventListener('click', () => { events = structuredClone(original); verdict = run.integrity; selected = null; fillRecord(); drawRun('run'); });
 
 async function loadRun() {
-  $('train-wrap').replaceChildren(el('div', 'train-empty', 'Running the agent through the gate…'));
+  $('train-wrap').replaceChildren(el('div', 'train-empty', 'Running the agent…'));
   try {
     run = await api('/api/play/run', { scenario: scn, approve: $('auto-approve').checked });
     original = structuredClone(run.events); events = structuredClone(run.events); verdict = run.integrity; selected = null; fillRecord(); drawRun('run');
@@ -183,19 +207,25 @@ $('copy-code').addEventListener('click', async () => {
   setTimeout(() => { b.textContent = 'Copy'; }, 1800);
 });
 
-/* ---------- start ---------- */
-(async function start() {
-  try { meta = await api('/api/play/meta'); }
-  catch (e) { $('pol-chip').textContent = 'policy engine unreachable'; $('v-reason').textContent = `Could not reach the server: ${e.message}`; $('train-wrap').replaceChildren(el('div', 'train-empty', 'The server did not answer, so there is no run to show.')); return; }
-  $('pol-chip').textContent = `policy ${meta.policyHash.slice(0, 8)} · ${meta.policy.rules.length} rules · live`; $('pol-chip').classList.add('on');
-  const box = $('presets');
-  PRESETS.forEach((p, i) => { const b = el('button', 'pre', p.label); b.type = 'button'; b.setAttribute('aria-pressed', 'false'); b.addEventListener('click', () => pick(i)); box.append(b); });
-  const tool = $('tool'); for (const t of Object.keys(meta.tools)) { const o = el('option', '', t); o.value = t; tool.append(o); }
-  $('tool').value = PRESETS[2].tool; $('args').value = JSON.stringify(PRESETS[2].args, null, 2);
-  drawPolicy(); scn = meta.scenarios[0].id; drawTabs();
-  setTimeout(() => pick(2), 500);
-  loadRun();
+/* ---------- the footer: sign on the line ---------- */
+(() => {
+  const c = $('pad'), g = c.getContext('2d'); let last = null, any = false;
+  const size = () => { const d = Math.min(devicePixelRatio || 1, 2); c.width = c.clientWidth * d; c.height = c.clientHeight * d; g.setTransform(d, 0, 0, d, 0, 0); g.lineCap = g.lineJoin = 'round'; g.strokeStyle = '#fff'; };
+  new ResizeObserver(() => { size(); any = false; $('pad-clear').hidden = true; }).observe(c);
+  c.onpointerdown = e => { if (e.pointerType === 'mouse' || e.pointerType === 'pen' || e.pointerType === 'touch') { last = { x: e.offsetX, y: e.offsetY, w: 5 }; c.setPointerCapture(e.pointerId); } };
+  c.onpointermove = e => { if (!last) return; for (const m of e.getCoalescedEvents?.() || [e]) { const x = m.offsetX, y = m.offsetY, v = Math.hypot(x - last.x, y - last.y), w = last.w * .75 + Math.max(2, 7.500 - v * .22) * .25; g.lineWidth = w; g.beginPath(); g.moveTo(last.x, last.y); g.lineTo(x, y); g.stroke(); last = { x, y, w }; } if (!any) { any = true; $('pad-clear').hidden = false; $('pad-tip').textContent = 'Signed. It stays on your screen only.'; } };
+  c.onpointerup = c.onpointercancel = () => { last = null; };
+  $('pad-clear').onclick = () => { g.clearRect(0, 0, c.width, c.height); any = false; $('pad-clear').hidden = true; $('pad-tip').textContent = 'Sign here with your pointer. Nothing is saved.'; };
 })();
 
-kinetic({ fx: { h1: 'flip', h2: 'wipe' }, color: '#ffcc00', magnetic: '.btn.lg' });
-progress('#ffcc00'); marquee(document.getElementById('band'), 55); spotlight('.gl li, .gate', 'rgba(255,204,0,.13)');
+/* ---------- start ---------- */
+reveal();
+(async function start() {
+  build(); order.forEach((i, k) => { slips[i].style.zIndex = 20 - k; }); if (still) line(); else { order.forEach((i, k) => animate(slips[i], { ...place(k), y: 160, opacity: 0 }, { duration: 0 })); }
+  try { meta = await api('/api/play/meta'); }
+  catch (e) { $('v-reason').textContent = `Could not reach the server: ${e.message}`; $('train-wrap').replaceChildren(el('div', 'train-empty', 'The server did not answer, so there is no run to show.')); line(); return; }
+  const tool = $('tool'); for (const t of Object.keys(meta.tools)) { const o = el('option', '', t); o.value = t; tool.append(o); }
+  $('tool').value = PRESETS[5].tool; $('args').value = JSON.stringify(PRESETS[5].args, null, 2);
+  drawPolicy(); scn = meta.scenarios[0].id; drawTabs(); loadRun();
+  if (!still) await nap(650); line({ delay: .05 }); if (!still) await nap(500); if (!touched) step();
+})();

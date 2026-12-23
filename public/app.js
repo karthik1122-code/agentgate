@@ -62,8 +62,8 @@ function authScreen(mode = 'login') {
       await boot();
     } catch (x) { err.textContent = x.message; }
   });
-  box.append(el('div', { class: 'authcard' }, el('div', { class: 'brand' }, el('span', { class: 'mark' }), el('span', { class: 'word' }, 'AgentGate')),
-    el('h1', {}, setup ? 'Set up AgentGate' : signup ? 'Create your account' : 'Sign in to AgentGate'),
+  box.append(el('div', { class: 'authcard' }, el('div', { class: 'brand' }, el('span', { class: 'mark' }), el('span', { class: 'word' }, 'Signoff')),
+    el('h1', {}, setup ? 'Set up Signoff' : signup ? 'Create your account' : 'Sign in to Signoff'),
     el('p', { class: 'sub' }, setup ? 'Create the first administrator. They can add approvers and viewers afterwards.' : signup ? 'New accounts can view runs, the policy and the audit log. An administrator can give you approval rights.' : 'Approvals are tied to your account and recorded in the audit log.'), form,
     setup || !me.signupOpen ? null : el('p', { class: 'sub' }, signup ? 'Already have an account? ' : 'New here? ', el('a', { href: '#', onclick: e => { e.preventDefault(); authScreen(signup ? 'login' : 'signup'); } }, signup ? 'Sign in' : 'Create an account')),
     setup ? null : el('p', { class: 'sub' }, 'Just looking? ', el('a', { href: '/#gate' }, 'Try the live gate, no sign-in needed.'))));
@@ -72,13 +72,13 @@ function authScreen(mode = 'login') {
 
 function wakingScreen() {
   if (me) return;
-  $('app').hidden = true; const box = $('auth'); box.hidden = false; box.replaceChildren(el('div', { class: 'authcard waking', role: 'status' }, el('div', { class: 'brand' }, el('span', { class: 'mark' }), el('span', { class: 'word' }, 'AgentGate')),
+  $('app').hidden = true; const box = $('auth'); box.hidden = false; box.replaceChildren(el('div', { class: 'authcard waking', role: 'status' }, el('div', { class: 'brand' }, el('span', { class: 'mark' }), el('span', { class: 'word' }, 'Signoff')),
     el('div', { class: 'wake-light', 'aria-hidden': 'true' }, el('i'), el('i'), el('i')),
     el('h1', {}, 'Waking the gate'), el('p', { class: 'sub' }, 'The server sleeps when nobody is using it. Starting it takes up to a minute, and only the first visit waits.')));
 }
 
 function offlineScreen() {
-  $('app').hidden = true; const box = $('auth'); box.hidden = false; box.replaceChildren(el('div', { class: 'authcard' }, el('div', { class: 'brand' }, el('span', { class: 'mark' }), el('span', { class: 'word' }, 'AgentGate')),
+  $('app').hidden = true; const box = $('auth'); box.hidden = false; box.replaceChildren(el('div', { class: 'authcard' }, el('div', { class: 'brand' }, el('span', { class: 'mark' }), el('span', { class: 'word' }, 'Signoff')),
     el('h1', {}, 'Can’t reach the server'), el('p', { class: 'sub' }, 'The dashboard needs its backend, and it did not answer. If it runs on a free host it may be waking up, which can take a minute.'),
     el('div', { class: 'actions' }, el('button', { class: 'btn primary', type: 'button', onclick: () => location.reload() }, 'Try again'), el('a', { class: 'btn', href: '/' }, 'Back to the site'))));
 }
@@ -97,7 +97,7 @@ function shell() {
   const sp = $('openpal'); if (!sp.firstChild) sp.append(icon('search'), el('span', {}, 'Search or jump to'), el('kbd', {}, '⌘K'));
   const crumb = NAV.find(n => n[0] === view)[1];
   $('topbar').replaceChildren(
-    el('div', { class: 'crumb' }, el('a', { href: '#overview' }, 'AgentGate'), el('span', { class: 'sep' }, '/'), el('b', {}, crumb)),
+    el('div', { class: 'crumb' }, el('a', { href: '#overview' }, 'Signoff'), el('span', { class: 'sep' }, '/'), el('b', {}, crumb)),
     el('div', { class: 'tright' },
       el('span', { class: 'chip' }, el('span', { class: 'live' }, 'Live'), el('span', { id: 'upd' }, 'just now')),
       el('button', { class: 'btn ghost sm', type: 'button', 'aria-label': isLight() ? 'Switch to dark theme' : 'Switch to light theme', title: 'Theme', onclick: () => { setTheme(isLight() ? 'dark' : 'light'); shell(); } }, icon(isLight() ? 'moon' : 'sun'))));
@@ -162,7 +162,7 @@ async function viewOverview() {
           tools.length ? el('div', { class: 'rowbars' }, tools.map(([name, t]) => el('div', { class: 'rb' }, el('code', {}, name), mix(t.allow, t.approve, t.deny), el('span', { class: 'n' }, t.allow + t.approve + t.deny)))) : null),
         pending.length ? el('div', { class: 'card' }, el('h2', {}, 'Needs a decision'), el('p', { class: 'cap' }, 'Held calls, oldest first.'), el('div', { class: 'list' }, pending.slice(0, 4).map(p => el('a', { class: 'item', href: '#approvals', onclick: () => { selectedApproval = key(p); } }, el('div', { class: 'r1' }, el('b', { class: 'mono' }, p.call.tool), el('span', { class: 'exp', 'data-exp': p.call.expiresAt }, '')), el('small', {}, `${p.actor} · ${p.call.reason}`))))) : null),
       el('div', { class: 'card' }, el('h2', {}, 'Recent activity'), el('p', { class: 'cap' }, 'From the hash-chained log.'),
-        s.feed.length ? el('ul', { class: 'feed' }, s.feed.map(f => el('li', {}, el('span', { class: `dot ${f.kind}` }), el('p', {}, f.text), el('small', {}, ago(f.at))))) : emptyState('inbox', 'No activity yet', 'Three steps to see AgentGate work: 1. Run a demo agent. 2. Approve or reject the call it holds. 3. Open Runs and check the log.', can('approver') && scn[0] ? el('button', { class: 'btn primary', type: 'button', onclick: () => startScenario(scn[0].id) }, icon('bolt'), 'Run a demo agent') : null))));
+        s.feed.length ? el('ul', { class: 'feed' }, s.feed.map(f => el('li', {}, el('span', { class: `dot ${f.kind}` }), el('p', {}, f.text), el('small', {}, ago(f.at))))) : emptyState('inbox', 'No activity yet', 'Three steps to see Signoff work: 1. Run a demo agent. 2. Approve or reject the call it holds. 3. Open Runs and check the log.', can('approver') && scn[0] ? el('button', { class: 'btn primary', type: 'button', onclick: () => startScenario(scn[0].id) }, icon('bolt'), 'Run a demo agent') : null))));
   document.querySelectorAll('[data-exp]').forEach(paint);
   if (!viewOverview.seen) { viewOverview.seen = true; document.querySelectorAll('.kpis,.three').forEach(n => n.classList.add('fx')); countUp(); }
 }
@@ -324,7 +324,7 @@ async function refresh() {
   const f = can('admin') || view !== 'team' ? VIEWS[view] : viewOverview;
   await f(); lastLoad = Date.now();
 }
-function route() { const h = location.hash.slice(1); view = VIEWS[h] ? h : 'overview'; firstPaint = true; document.title = `${NAV.find(n => n[0] === view)[1]} · AgentGate`; deskActions = null; refresh(); }
+function route() { const h = location.hash.slice(1); view = VIEWS[h] ? h : 'overview'; firstPaint = true; document.title = `${NAV.find(n => n[0] === view)[1]} · Signoff`; deskActions = null; refresh(); }
 addEventListener('hashchange', route);
 addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('pal').classList.contains('on') ? palClose() : palOpen(); return; }
