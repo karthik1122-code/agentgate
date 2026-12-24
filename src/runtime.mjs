@@ -193,6 +193,11 @@ export function createRuntime({ store, policy, planners = {}, world, tools = TOO
       }
       return out;
     },
+    /** Several runs at once, for lists: one database trip for all of their records. */
+    async viewAll(runs) {
+      const all = await store.eventsOf(runs.map(r => r.id));
+      return runs.map(run => { const events = all.get(run.id); return { run, state: foldRun(events), events }; });
+    },
     async view(runId) {
       const events = await store.events(runId);
       return { run: await store.getRun(runId), state: foldRun(events), events };

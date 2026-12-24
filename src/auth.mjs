@@ -1,5 +1,6 @@
 import { scrypt, randomBytes, randomUUID, timingSafeEqual, createHash } from 'node:crypto';
 import { promisify } from 'node:util';
+import { createQueue } from './steady.mjs';
 
 const scryptAsync = promisify(scrypt);
 export const ROLES = ['viewer', 'approver', 'admin'];
@@ -28,6 +29,8 @@ const publicUser = u => (u ? { id: u.id, email: u.email, name: u.name, role: u.r
 export function createMemoryAuthStore() {
   const users = new Map(); const sessions = new Map();
   return {
+    /** Jobs that must not overlap, such as creating the first administrator. */
+    alone: createQueue(),
     async countUsers() { return users.size; },
     async createUser(u) { for (const x of users.values()) if (x.email === u.email) throw new AuthError('email_taken', 'that email already has an account'); const row = { ...u, created_at: new Date().toISOString() }; users.set(u.id, row); return { ...row }; },
     async getUserByEmail(email) { for (const x of users.values()) if (x.email === email) return { ...x }; return null; },
@@ -48,7 +51,10 @@ export async function createPostgresAuthStore(pool) {
     CREATE TABLE IF NOT EXISTS users (id text PRIMARY KEY, email text NOT NULL UNIQUE, name text NOT NULL, role text NOT NULL, password_hash text NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
     CREATE TABLE IF NOT EXISTS sessions (token_hash text PRIMARY KEY, user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at bigint NOT NULL);`);
   const toUser = r => r && ({ id: r.id, email: r.email, name: r.name, role: r.role, password_hash: r.password_hash, created_at: new Date(r.created_at).toISOString() });
+  const lock = async fn => { const c = await pool.connect(); try { await c.query('BEGIN'); await c.query('SELECT pg_advisory_xact_lock(727002)'); const v = await fn(); await c.query('COMMIT'); return v; } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; } finally { c.release(); } };
   return {
+    /** Jobs that must not overlap, here or on another server, such as creating the first administrator. */
+    alone: createQueue(lock),
     async countUsers() { return Number((await pool.query('SELECT count(*) FROM users')).rows[0].count); },
     async createUser(u) {
       try { return toUser((await pool.query('INSERT INTO users (id,email,name,role,password_hash) VALUES ($1,$2,$3,$4,$5) RETURNING *', [u.id, u.email, u.name, u.role, u.password_hash])).rows[0]); }
@@ -75,8 +81,11 @@ export function createAuth({ db, now = () => Date.now(), sessionHours = 12, maxF
   const failures = new Map();
   const signups = new Map();
   const key = (email, ip) => `${email}|${ip}`;
-  const locked = k => { const f = failures.get(k); return f && f.count >= maxFailures && now() - f.last < lockMinutes * 60_000; };
-  const fail = k => { const f = failures.get(k); const fresh = !f || now() - f.last >= lockMinutes * 60_000; failures.set(k, { count: fresh ? 1 : f.count + 1, last: now() }); };
+  // Two counts: one for this email from this address, and a higher one for the email from anywhere, because addresses can be faked.
+  const over = (k, most) => { const f = failures.get(k); return !!f && f.count >= most && now() - f.last < lockMinutes * 60_000; };
+  const locked = k => over(k, maxFailures) || over(k.slice(0, k.lastIndexOf('|')), maxFailures * 10);
+  const add = k => { const f = failures.get(k); const fresh = !f || now() - f.last >= lockMinutes * 60_000; failures.set(k, { count: fresh ? 1 : f.count + 1, last: now() }); };
+  const fail = k => { if (failures.size > 10_000) for (const [x, f] of failures) if (now() - f.last >= lockMinutes * 60_000) failures.delete(x); add(k); add(k.slice(0, k.lastIndexOf('|'))); };
 
   function validate({ email, name, password, role }) {
     const e = normaliseEmail(email);
@@ -95,7 +104,7 @@ export function createAuth({ db, now = () => Date.now(), sessionHours = 12, maxF
     ROLES,
     async needsSetup() { return (await db.countUsers()) === 0; },
     /** The first account becomes the admin. Refused once any user exists. */
-    async setup(input) { if ((await db.countUsers()) > 0) throw new AuthError('already_set_up', 'an administrator already exists'); return create({ ...input, role: 'admin' }); },
+    setup(input) { return db.alone(async () => { if ((await db.countUsers()) > 0) throw new AuthError('already_set_up', 'an administrator already exists'); return create({ ...input, role: 'admin' }); }); },
     createUser: create,
     /** Self-service sign-up. Always a viewer: it can read, never decide. An administrator can raise the role later. */
     async signup(input, ip = 'unknown') {
@@ -103,16 +112,19 @@ export function createAuth({ db, now = () => Date.now(), sessionHours = 12, maxF
       const recent = (signups.get(ip) || []).filter(t => now() - t < 3600_000);
       if (recent.length >= signupsPerHour) throw new AuthError('signup_limited', 'too many sign-ups from this address; try again in an hour');
       const user = await create({ ...input, role: 'viewer' });
+      if (signups.size > 5000) for (const [k, v] of signups) if (now() - v.at(-1) >= 3600_000) signups.delete(k);
       recent.push(now()); signups.set(ip, recent);
       return user;
     },
     async setRole(id, role, byId) {
       if (!ROLES.includes(role)) throw new AuthError('invalid_role', `role must be one of ${ROLES.join(', ')}`);
       if (id === byId) throw new AuthError('self_role', 'you cannot change your own role');
-      const target = await db.getUser(id); if (!target) throw new AuthError('not_found', 'user not found');
-      if (target.role === 'admin' && role !== 'admin' && (await db.listUsers()).filter(u => u.role === 'admin').length < 2) throw new AuthError('last_admin', 'there must be at least one administrator');
-      await db.setRole(id, role);
-      return publicUser(await db.getUser(id));
+      return db.alone(async () => {
+        const target = await db.getUser(id); if (!target) throw new AuthError('not_found', 'user not found');
+        if (target.role === 'admin' && role !== 'admin' && (await db.listUsers()).filter(u => u.role === 'admin').length < 2) throw new AuthError('last_admin', 'there must be at least one administrator');
+        await db.setRole(id, role);
+        return publicUser(await db.getUser(id));
+      });
     },
     async login(email, password, ip = 'unknown') {
       const e = normaliseEmail(email); const k = key(e, ip);
@@ -147,9 +159,11 @@ export function createAuth({ db, now = () => Date.now(), sessionHours = 12, maxF
     async listUsers() { return (await db.listUsers()).map(publicUser); },
     async deleteUser(id, byId) {
       if (id === byId) throw new AuthError('self_delete', 'you cannot delete your own account');
-      const target = await db.getUser(id); if (!target) throw new AuthError('not_found', 'user not found');
-      if (target.role === 'admin' && (await db.listUsers()).filter(u => u.role === 'admin').length < 2) throw new AuthError('last_admin', 'there must be at least one administrator');
-      await db.deleteUser(id);
+      await db.alone(async () => {
+        const target = await db.getUser(id); if (!target) throw new AuthError('not_found', 'user not found');
+        if (target.role === 'admin' && (await db.listUsers()).filter(u => u.role === 'admin').length < 2) throw new AuthError('last_admin', 'there must be at least one administrator');
+        await db.deleteUser(id);
+      });
     },
     can(user, role) { return !!user && RANK[user.role] >= RANK[role]; },
     sweep() { return db.deleteExpiredSessions(now()); },

@@ -12,6 +12,7 @@ import { verifyChain } from './src/chain.mjs';
 import { SCENARIOS, planners } from './src/scenarios.mjs';
 import { createPlayground } from './src/play.mjs';
 import { createPlayHttp, clientIp } from './src/play-http.mjs';
+import { addressOf, closeWell, createLimiter, createShared, databaseDown } from './src/steady.mjs';
 
 const port = Number(process.env.PORT || 4200);
 const publicRoot = new URL('./public/', import.meta.url).pathname;
@@ -29,17 +30,18 @@ const auth = createAuth({ db: store._pool ? await createPostgresAuthStore(store.
 const MAX_BODY = 8 * 1024;
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png' };
 const headers = {
-  'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer',
+  'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer', 'strict-transport-security': 'max-age=31536000',
   'content-security-policy': "default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'",
 };
 const play = createPlayHttp(createPlayground(policy));
-const hits = new Map();
-const limited = ip => { const now = Date.now(); const l = (hits.get(ip) || []).filter(t => now - t < 60_000); l.push(now); hits.set(ip, l); return l.length > 240; };
+// These lists are the same for everyone who may see them, and every open dashboard asks for them every five seconds.
+const shared = createShared(1000);
+const limited = createLimiter(Number(process.env.API_RATE_LIMIT || 240));
 const send = (res, status, body, extra = {}) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers, ...extra }); res.end(JSON.stringify(body)); };
 const readJson = req => new Promise((resolve, reject) => {
   let size = 0, big = false; const chunks = [];
   req.on('data', c => { if (big) return; size += c.length; if (size > MAX_BODY) { big = true; req.resume(); reject(Object.assign(new Error('too_large'), { status: 413 })); } else chunks.push(c); });
-  req.on('end', () => { if (big) return; try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch { reject(Object.assign(new Error('invalid_json'), { status: 400 })); } });
+  req.on('end', () => { if (big) return; try { const v = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('not an object'); resolve(v); } catch { reject(Object.assign(new Error('invalid_json'), { status: 400 })); } });
   req.on('error', reject);
 });
 const cookieOf = req => { const m = /(?:^|;\s*)ag_session=([\w-]+)/.exec(req.headers.cookie || ''); return m ? m[1] : ''; };
@@ -53,6 +55,34 @@ async function runView(id) {
   const v = await runtime.view(id);
   if (!v.run) return null;
   return { run: v.run, state: summary(v.state), events: v.events, integrity: verifyChain(v.events) };
+}
+
+/** Every call that is waiting for a person. */
+async function listApprovals() {
+  const pending = [];
+  for (const { run: r, state } of await runtime.viewAll(await store.listByStatus('waiting_approval'))) {
+    for (const c of state.calls.filter(x => x.state === 'pending_approval')) pending.push({ runId: r.id, actor: r.actor, planner: r.planner, call: { id: c.id, tool: c.tool, args: c.args, facts: c.facts, hash: c.hash, reason: c.decision.reason, rules: c.decision.rules.map(x => x.id), expiresAt: c.approval.expiresAt, requestedAt: c.approval.requestedAt } });
+  }
+  return pending;
+}
+
+/** Totals and the latest events over the last thirty runs, with each run's chain checked again. */
+async function countStats() {
+  const runs = await store.listRuns(30);
+  const views = (await runtime.viewAll(runs)).map(v => ({ state: summary(v.state), events: v.events, integrity: verifyChain(v.events) }));
+  const s = { runs: runs.length, calls: 0, allow: 0, approve: 0, deny: 0, stopped: 0, valid: 0, checked: views.length, tools: {}, feed: [] };
+  for (const v of views) {
+    if (v.integrity.valid) s.valid += 1;
+    const toolOf = new Map(v.state.calls.map(c => [c.id, c.tool]));
+    for (const c of v.state.calls) {
+      s.calls += 1; const eff = c.decision && c.decision.effect; if (eff) s[eff] += 1;
+      const t = (s.tools[c.tool] ||= { allow: 0, approve: 0, deny: 0 }); if (eff) t[eff] += 1;
+      if (['denied', 'rejected', 'expired'].includes(c.state)) s.stopped += 1;
+    }
+    for (const e of v.events) { const d = e.data || {}; s.feed.push({ at: e.at, type: e.type, run: v.state.runId, data: { tool: d.tool || toolOf.get(d.call_id), effect: d.effect, reason: d.reason, by: d.by, planner: d.planner } }); }
+  }
+  s.feed.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)); s.feed = s.feed.slice(0, 12);
+  return s;
 }
 
 const gateStatus = code => ({ not_found: 404, not_pending: 409, already_decided: 409, expired: 410, hash_mismatch: 409, same_actor: 403, invalid_decision: 400, invalid_approver: 400, unknown_planner: 400, invalid_actor: 400 }[code] || 400);
@@ -113,8 +143,7 @@ async function route(req, res, url) {
     } catch (error) { if (error instanceof ArgError) return send(res, 200, { stage: 'validation', effect: 'deny', reason: error.message, rules: [] }); throw error; }
   }
   if (req.method === 'GET' && url.pathname === '/api/runs') {
-    const runs = await store.listRuns(50);
-    return send(res, 200, await Promise.all(runs.map(async r => { const v = await runtime.view(r.id); return { id: r.id, planner: r.planner, actor: r.actor, status: v.state.status, created_at: r.created_at, calls: v.state.calls.length, denials: v.state.denials }; })));
+    return send(res, 200, await shared.get('runs', async () => (await runtime.viewAll(await store.listRuns(50))).map(({ run: r, state }) => ({ id: r.id, planner: r.planner, actor: r.actor, status: state.status, created_at: r.created_at, calls: state.calls.length, denials: state.denials }))));
   }
   if (req.method === 'POST' && url.pathname === '/api/runs') {
     if (need('approver')) return true;
@@ -124,29 +153,10 @@ async function route(req, res, url) {
     return send(res, 201, await runView(state.runId));
   }
   if (req.method === 'GET' && url.pathname === '/api/approvals') {
-    const pending = [];
-    for (const r of await store.listByStatus('waiting_approval')) {
-      const v = await runtime.view(r.id);
-      for (const c of v.state.calls.filter(x => x.state === 'pending_approval')) pending.push({ runId: r.id, actor: r.actor, planner: r.planner, call: { id: c.id, tool: c.tool, args: c.args, facts: c.facts, hash: c.hash, reason: c.decision.reason, rules: c.decision.rules.map(x => x.id), expiresAt: c.approval.expiresAt, requestedAt: c.approval.requestedAt } });
-    }
-    return send(res, 200, pending);
+    return send(res, 200, await shared.get('approvals', listApprovals));
   }
   if (req.method === 'GET' && url.pathname === '/api/stats') {
-    const runs = await store.listRuns(30);
-    const views = (await Promise.all(runs.map(r => runView(r.id)))).filter(Boolean);
-    const s = { runs: runs.length, calls: 0, allow: 0, approve: 0, deny: 0, stopped: 0, valid: 0, checked: views.length, tools: {}, feed: [] };
-    for (const v of views) {
-      if (v.integrity.valid) s.valid += 1;
-      const toolOf = new Map(v.state.calls.map(c => [c.id, c.tool]));
-      for (const c of v.state.calls) {
-        s.calls += 1; const eff = c.decision && c.decision.effect; if (eff) s[eff] += 1;
-        const t = (s.tools[c.tool] ||= { allow: 0, approve: 0, deny: 0 }); if (eff) t[eff] += 1;
-        if (['denied', 'rejected', 'expired'].includes(c.state)) s.stopped += 1;
-      }
-      for (const e of v.events) { const d = e.data || {}; s.feed.push({ at: e.at, type: e.type, run: v.state.runId, data: { tool: d.tool || toolOf.get(d.call_id), effect: d.effect, reason: d.reason, by: d.by, planner: d.planner } }); }
-    }
-    s.feed.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)); s.feed = s.feed.slice(0, 12);
-    return send(res, 200, s);
+    return send(res, 200, await shared.get('stats', countStats));
   }
   if (m && req.method === 'GET' && !m[2]) { const v = await runView(m[1]); return v ? send(res, 200, v) : send(res, 404, { error: 'not_found' }); }
   if (m && m[2] && req.method === 'POST') {
@@ -161,11 +171,13 @@ async function route(req, res, url) {
 }
 
 const server = createServer(async (req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host}`);
+  const url = addressOf(req);
   try {
     if (url.pathname.startsWith('/api/')) {
       if (url.pathname.startsWith('/api/play/')) return play(req, res, url.pathname.slice('/api/play/'.length));
       if (limited(clientIp(req))) return send(res, 429, { error: 'rate_limited' });
+      // Whoever changes something must see it on their very next read, so the shared lists go before the reply does.
+      if (req.method !== 'GET' && req.method !== 'HEAD') { const head = res.writeHead; res.writeHead = (...a) => { shared.clear(); return head.apply(res, a); }; }
       const handled = await route(req, res, url);
       if (handled === null) send(res, 404, { error: 'not_found' });
       return;
@@ -184,10 +196,13 @@ const server = createServer(async (req, res) => {
     send(res, 404, { error: 'not_found' });
   } catch (error) {
     if (error.status) return send(res, error.status, { error: error.message });
+    if (databaseDown(error) && !res.headersSent) { console.error('database unavailable:', error.message); return send(res, 503, { error: 'try_again', message: 'The database is not answering. Try again in a moment.' }, { 'retry-after': '5' }); }
     console.error(error); if (!res.headersSent) send(res, 500, { error: 'internal_error' }); else res.end();
   }
 });
 
 setInterval(() => auth.sweep().catch(() => {}), 600_000).unref();
 setInterval(() => runtime.expireStale().catch(e => console.error('expireStale failed:', e.message)), 30_000).unref();
+server.requestTimeout = 30_000; server.headersTimeout = 15_000;
+closeWell(server, () => store.close?.());
 server.listen(port, () => console.log(`Signoff ready at http://localhost:${port} (${store.kind}, auth: ${AUTH_ON ? 'accounts' : 'OFF (demo)'})`));

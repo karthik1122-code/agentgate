@@ -33,6 +33,17 @@ for (const [name, make] of backends) {
     await store.close?.();
   });
 
+  test(`${name}: several runs' records come back together, in order, with an empty list for one that has none`, async () => {
+    const store = await make();
+    for (const id of ['r1', 'r2', 'r3']) await store.createRun({ id, planner: 'p', input: {}, actor: 'a' });
+    for (const n of [1, 2, 3]) { await store.append('r1', 'x', { n }); if (n < 3) await store.append('r2', 'y', { n }); }
+    const all = await store.eventsOf(['r1', 'r2', 'r3']);
+    assert.deepEqual([...all].map(([id, e]) => [id, e.map(x => x.seq)]), [['r1', [1, 2, 3]], ['r2', [1, 2]], ['r3', []]]);
+    assert.deepEqual(all.get('r1'), await store.events('r1'));
+    assert.equal((await store.eventsOf([])).size, 0);
+    await store.close?.();
+  });
+
   test(`${name}: a stale writer gets a conflict and writes nothing`, async () => {
     const store = await make();
     await store.createRun({ id: 'r1', planner: 'p', input: {}, actor: 'a' });
