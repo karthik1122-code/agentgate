@@ -90,6 +90,26 @@ Legitimate calls: 12. Allowed: 11. Held for a human by design: 1. **Wrongly deni
 
 I wrote both the policy and the attacks, so this shows the gate does what the policy says against the cases I thought of. It is not a claim about attacks I did not think of.
 
+## Staying up
+
+`src/steady.mjs` holds the parts that keep the server standing, and `test/steady.test.mjs` checks each one.
+
+- **Odd requests.** A request to `//` used to stop the whole server. No address or body can throw outside the error handling now.
+- **A database restart.** Losing every connection used to stop the server too. It now reconnects, and answers `503` with `retry-after` while the database is away.
+- **Two people at once.** Creating the first administrator, and removing administrators, runs one at a time, even across servers. Twelve simultaneous setups produce one administrator.
+- **Guessing passwords.** Five wrong tries from one address lock that pair for 15 minutes, and fifty from anywhere lock the email.
+- **Releases.** On `SIGTERM` the server finishes the requests in progress, closes the database and leaves.
+
+Measured on 24 December 2026 on a two-core machine that was also busy with other work, with Postgres on the same machine, 60 runs stored and 50 connections for 5 seconds each:
+
+| Request | Before | After |
+|---|---|---|
+| `/api/runs` | 52 per second, 950 ms typical | 2,443 per second, 19 ms |
+| `/api/stats` | 42 per second, 1,011 ms typical | 2,819 per second, 16 ms |
+| `/api/approvals` | 36 per second, 1,082 ms typical | 2,128 per second, 22 ms |
+
+The lists asked the database once per run; they now ask once, and everyone who looks within the same second shares the answer. This is one machine and one run, not a promise about your host.
+
 ## Test strength
 
 I applied 15 deliberate bugs by hand (for example: remove the same-actor check, skip the hash comparison, skip re-checking policy at execution, ignore the cumulative total) and ran `node --test` after each. All 15 made at least one test fail. I did not keep the mutation script, so treat this as a result I observed, not one you can rerun with a command.
@@ -120,7 +140,7 @@ The Gemini path is covered by a test with a mocked API (request shape and result
 - The ReDoS guard on patterns is a heuristic.
 - An email to an internal address can still carry sensitive content; the content check is the same regexes.
 - Accounts are email and password only: no email verification, password reset, SSO or two-factor yet. Lost passwords need an administrator to remove and re-add the person.
-- Login throttling is in memory, so it resets on restart and is per server instance.
+- Login throttling and rate limits are in memory, so they reset on restart and are per server instance.
 - `AUTH=off` has no identity at all and must never be exposed publicly.
 - The agent example can use a real model (Gemini), but the adversarial suite uses scripted planners, so nothing here measures how often a real model falls for prompt injection.
 - Truncating the newest records of a log is not detectable without an externally stored head hash. The chain detects edits and deletions in the middle.
