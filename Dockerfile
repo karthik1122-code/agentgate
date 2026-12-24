@@ -6,6 +6,7 @@ COPY server.mjs ./
 COPY src ./src
 COPY policies ./policies
 COPY public ./public
+COPY scripts ./scripts
 ENV NODE_ENV=production
 EXPOSE 4200
 CMD ["node", "server.mjs"]

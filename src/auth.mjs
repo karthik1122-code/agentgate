@@ -27,7 +27,7 @@ const sha = t => createHash('sha256').update(t).digest('hex');
 const publicUser = u => (u ? { id: u.id, email: u.email, name: u.name, role: u.role, createdAt: u.created_at } : null);
 
 export function createMemoryAuthStore() {
-  const users = new Map(); const sessions = new Map();
+  const users = new Map(); const sessions = new Map(); const resets = new Map();
   return {
     /** Jobs that must not overlap, such as creating the first administrator. */
     alone: createQueue(),
@@ -36,9 +36,11 @@ export function createMemoryAuthStore() {
     async getUserByEmail(email) { for (const x of users.values()) if (x.email === email) return { ...x }; return null; },
     async getUser(id) { const x = users.get(id); return x ? { ...x } : null; },
     async listUsers() { return [...users.values()].sort((a, b) => a.created_at.localeCompare(b.created_at)).map(x => ({ ...x })); },
-    async deleteUser(id) { users.delete(id); for (const [k, s] of sessions) if (s.user_id === id) sessions.delete(k); },
+    async deleteUser(id) { users.delete(id); resets.delete(id); for (const [k, s] of sessions) if (s.user_id === id) sessions.delete(k); },
     async setRole(id, role) { const x = users.get(id); if (x) x.role = role; },
     async setPassword(id, hash, keep) { const x = users.get(id); if (x) x.password_hash = hash; for (const [k, s] of sessions) if (s.user_id === id && k !== keep) sessions.delete(k); },
+    async addReset(r) { resets.set(r.user_id, { ...r }); },
+    async takeReset(tokenHash) { for (const [k, r] of resets) if (r.token_hash === tokenHash) { resets.delete(k); return { ...r }; } return null; },
     async createSession(s) { sessions.set(s.token_hash, { ...s }); },
     async getSession(tokenHash) { const s = sessions.get(tokenHash); return s ? { ...s } : null; },
     async deleteSession(tokenHash) { sessions.delete(tokenHash); },
@@ -49,7 +51,8 @@ export function createMemoryAuthStore() {
 export async function createPostgresAuthStore(pool) {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS users (id text PRIMARY KEY, email text NOT NULL UNIQUE, name text NOT NULL, role text NOT NULL, password_hash text NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
-    CREATE TABLE IF NOT EXISTS sessions (token_hash text PRIMARY KEY, user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at bigint NOT NULL);`);
+    CREATE TABLE IF NOT EXISTS sessions (token_hash text PRIMARY KEY, user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at bigint NOT NULL);
+    CREATE TABLE IF NOT EXISTS password_resets (user_id text PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, token_hash text NOT NULL UNIQUE, expires_at bigint NOT NULL);`);
   const toUser = r => r && ({ id: r.id, email: r.email, name: r.name, role: r.role, password_hash: r.password_hash, created_at: new Date(r.created_at).toISOString() });
   const lock = async fn => { const c = await pool.connect(); try { await c.query('BEGIN'); await c.query('SELECT pg_advisory_xact_lock(727002)'); const v = await fn(); await c.query('COMMIT'); return v; } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; } finally { c.release(); } };
   return {
@@ -66,6 +69,10 @@ export async function createPostgresAuthStore(pool) {
     async deleteUser(id) { await pool.query('DELETE FROM users WHERE id = $1', [id]); },
     async setRole(id, role) { await pool.query('UPDATE users SET role = $2 WHERE id = $1', [id, role]); },
     async setPassword(id, hash, keep) { await pool.query('WITH u AS (UPDATE users SET password_hash = $2 WHERE id = $1) DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $3', [id, hash, keep]); },
+    /** One live link for each person: a new one replaces the last. */
+    async addReset(r) { await pool.query('INSERT INTO password_resets (user_id,token_hash,expires_at) VALUES ($1,$2,$3) ON CONFLICT (user_id) DO UPDATE SET token_hash = $2, expires_at = $3', [r.user_id, r.token_hash, r.expires_at]); },
+    /** Reads and deletes in one step, so two people opening the same link can't both use it. */
+    async takeReset(h) { const r = (await pool.query('DELETE FROM password_resets WHERE token_hash = $1 RETURNING *', [h])).rows[0]; return r ? { ...r, expires_at: Number(r.expires_at) } : null; },
     async createSession(s) { await pool.query('INSERT INTO sessions (token_hash,user_id,expires_at) VALUES ($1,$2,$3)', [s.token_hash, s.user_id, s.expires_at]); },
     async getSession(h) { const r = (await pool.query('SELECT * FROM sessions WHERE token_hash = $1', [h])).rows[0]; return r ? { token_hash: r.token_hash, user_id: r.user_id, expires_at: Number(r.expires_at) } : null; },
     async deleteSession(h) { await pool.query('DELETE FROM sessions WHERE token_hash = $1', [h]); },
@@ -77,7 +84,7 @@ export async function createPostgresAuthStore(pool) {
  * Accounts, sessions and roles. Sessions are random 32-byte tokens; only their SHA-256 is stored, so a database leak
  * does not hand out live sessions. Failed logins are throttled per email and per address.
  */
-export function createAuth({ db, now = () => Date.now(), sessionHours = 12, maxFailures = 5, lockMinutes = 15, signupsPerHour = 5 } = {}) {
+export function createAuth({ db, now = () => Date.now(), sessionHours = 12, maxFailures = 5, lockMinutes = 15, resetMinutes = 60, signupsPerHour = 5 } = {}) {
   const failures = new Map();
   const signups = new Map();
   const key = (email, ip) => `${email}|${ip}`;
@@ -154,6 +161,22 @@ export function createAuth({ db, now = () => Date.now(), sessionHours = 12, maxF
       if (typeof next !== 'string' || next.length < 10 || next.length > 200) throw new AuthError('weak_password', 'password must be 10 to 200 characters');
       failures.delete(k);
       await db.setPassword(id, await hashPassword(next), sha(token));
+    },
+    /** A one-time link for someone who forgot their password. An administrator passes it on, so no email service is needed. Only its SHA-256 is stored. */
+    async startReset(id) {
+      const user = await db.getUser(id); if (!user) throw new AuthError('not_found', 'user not found');
+      const token = randomBytes(32).toString('base64url');
+      await db.addReset({ user_id: id, token_hash: sha(token), expires_at: now() + resetMinutes * 60_000 });
+      return { token, minutes: resetMinutes, email: user.email };
+    },
+    /** Uses the link up, sets the password and signs out every device. A password that is too short doesn't cost the link. */
+    async finishReset(token, next) {
+      if (typeof next !== 'string' || next.length < 10 || next.length > 200) throw new AuthError('weak_password', 'password must be 10 to 200 characters');
+      const r = typeof token === 'string' && token.length < 100 ? await db.takeReset(sha(token)) : null, user = r && r.expires_at > now() ? await db.getUser(r.user_id) : null;
+      if (!user) throw new AuthError('bad_link', 'this link has been used or has expired; ask your administrator for a new one');
+      await db.setPassword(user.id, await hashPassword(next), '');
+      for (const k of failures.keys()) if (k === user.email || k.startsWith(`${user.email}|`)) failures.delete(k);
+      return publicUser(user);
     },
     async logout(token) { if (token) await db.deleteSession(sha(token)); },
     async listUsers() { return (await db.listUsers()).map(publicUser); },
