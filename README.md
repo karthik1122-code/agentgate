@@ -13,7 +13,7 @@ npm install
 npm start                 # http://localhost:4200, in-memory store; the first visit creates the administrator
 DATABASE_URL=postgres://... npm start   # durable runs, accounts and sessions in Postgres
 AUTH=off npm start        # local demo only: no sign-in, anyone can approve
-npm test                  # 92 tests (plus the Postgres store tests when TEST_DATABASE_URL is set)
+npm test                  # 99 tests, or 109 with TEST_DATABASE_URL set (adds the Postgres store)
 npm run adversarial       # prints the table below
 ```
 

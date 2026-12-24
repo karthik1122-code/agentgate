@@ -365,9 +365,10 @@ async function refresh() {
   if (!me || !me.user) return;
   try { pending = await api('/api/approvals'); } catch { return; }
   shell();
-  if (firstPaint) { skeleton(); firstPaint = false; }
+  const fresh = firstPaint; if (firstPaint) { skeleton(); firstPaint = false; }
   const f = can('admin') || view !== 'team' ? VIEWS[view] : viewOverview;
   await f(); lastLoad = drawn = Date.now();
+  if (fresh) { const page = $('view'); page.querySelectorAll('.item,.scn,.feed li,.lane,tbody tr').forEach((n, i) => n.style.setProperty('--i', Math.min(i, 14))); page.classList.remove('enter'); void page.offsetWidth; page.classList.add('enter'); setTimeout(() => page.classList.remove('enter'), 1100); }
 }
 /** The five-second check. It redraws the page only when the data moved, so an open detail or a half-typed form is never wiped. */
 let seen = '', drawn = Date.now();
