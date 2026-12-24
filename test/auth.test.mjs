@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAuth, createMemoryAuthStore, hashPassword, verifyPassword, AuthError } from '../src/auth.mjs';
+import { createAuth, createMemoryAuthStore, createPostgresAuthStore, hashPassword, verifyPassword, AuthError } from '../src/auth.mjs';
 
 const mk = (opts = {}) => { let t = 1_000_000; const clock = { now: () => t, advance: ms => { t += ms; } }; return { auth: createAuth({ db: createMemoryAuthStore(), now: clock.now, ...opts }), clock }; };
 const good = { email: 'Ada@Example.com', name: 'Ada', password: 'correct horse battery' };
@@ -126,4 +126,26 @@ test('changing a password needs the old one, signs out other devices and counts 
   await assert.rejects(auth.login('a@example.com', 'first password'), { code: 'bad_credentials' }); assert.ok(await auth.login('a@example.com', 'second password'));
   for (let i = 0; i < 5; i++) await assert.rejects(auth.changePassword(one.user.id, 'nope', 'third password', one.token));
   await assert.rejects(auth.changePassword(one.user.id, 'second password', 'third password', one.token), { code: 'locked' });
+});
+
+test('a reset link sets a password once, for an hour, and signs out every device', async () => {
+  const { auth, clock } = mk({ maxFailures: 3 }); await auth.setup(good); const bo = await auth.createUser({ email: 'bo@example.com', name: 'Bo', password: 'first-password-1', role: 'viewer' });
+  const phone = await auth.login('bo@example.com', 'first-password-1'); for (let i = 0; i < 3; i++) await assert.rejects(auth.login('bo@example.com', 'forgotten-it', '1.1.1.1'));
+  const old = await auth.startReset(bo.id), { token, minutes } = await auth.startReset(bo.id); assert.equal(minutes, 60);
+  await assert.rejects(auth.finishReset(old.token, 'second-password-2'), e => e.code === 'bad_link', 'a newer link replaces the older one');
+  await assert.rejects(auth.finishReset(token, 'short'), e => e.code === 'weak_password');
+  assert.equal((await auth.finishReset(token, 'second-password-2')).email, 'bo@example.com', 'a short password did not use the link up');
+  await assert.rejects(auth.finishReset(token, 'third-password-3'), e => e.code === 'bad_link');
+  assert.equal(await auth.userFromToken(phone.token), null); await assert.rejects(auth.login('bo@example.com', 'first-password-1'), e => e.code === 'bad_credentials');
+  assert.ok((await auth.login('bo@example.com', 'second-password-2', '1.1.1.1')).token, 'the lock from the wrong tries is lifted');
+  const late = await auth.startReset(bo.id); clock.advance(61 * 60_000); await assert.rejects(auth.finishReset(late.token, 'fourth-password-4'), e => e.code === 'bad_link');
+  for (const bad of [undefined, null, 7, {}, '', 'x'.repeat(5000)]) await assert.rejects(auth.finishReset(bad, 'a-good-password-1'), e => e.code === 'bad_link');
+  await assert.rejects(auth.startReset('u_nobody'), e => e.code === 'not_found');
+});
+if (url) test('postgres: twenty people opening one reset link at once, one gets through', async () => {
+  const { default: pg } = await import('pg'); const pool = new pg.Pool({ connectionString: url }); const db = await createPostgresAuthStore(pool), auth = createAuth({ db }); const email = `reset-${Date.now()}@example.com`;
+  const id = `u_reset${Date.now()}`; await db.createUser({ id, email, name: 'Rae', role: 'viewer', password_hash: await hashPassword('first-password-1') });
+  const { token } = await auth.startReset(id), all = await Promise.allSettled(Array.from({ length: 20 }, (_, i) => auth.finishReset(token, `new-password-${i}-long`)));
+  assert.equal(all.filter(r => r.status === 'fulfilled').length, 1); const stored = JSON.stringify((await pool.query('SELECT * FROM password_resets')).rows); assert.ok(!stored.includes(token));
+  await auth.startReset(id); await db.deleteUser(id); assert.equal((await pool.query('SELECT 1 FROM password_resets WHERE user_id = $1', [id])).rowCount, 0); await pool.end();
 });

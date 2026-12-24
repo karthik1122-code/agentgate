@@ -41,6 +41,15 @@ const isLight = () => document.documentElement.dataset.theme === 'light';
 let me = null, health = null, view = 'overview', selectedRun = null, selectedApproval = null, pending = [], timer = null, tick = null, deskActions = null, lastLoad = Date.now();
 
 /* ---------- sign in / set up ---------- */
+/** The page a reset link opens. The secret sits after the #, so it is never sent to a server log. */
+const resetToken = () => /^#reset=([\w-]{20,90})$/.exec(location.hash)?.[1];
+function resetScreen(token) {
+  $('app').hidden = true; const box = $('auth'); box.hidden = false; const err = el('p', { class: 'err', role: 'alert' });
+  const form = el('form', { novalidate: true }, el('div', { class: 'field' }, el('label', { for: 'fresh' }, 'New password (10 characters or more)'), el('input', { id: 'fresh', type: 'password', required: true, minlength: 10, autocomplete: 'new-password' })), err, el('button', { class: 'btn primary block', type: 'submit' }, 'Set my password'));
+  form.addEventListener('submit', async e => { e.preventDefault(); err.textContent = ''; try { const { email } = await api('/api/auth/reset', { method: 'POST', body: { token, password: $('fresh').value } }); history.replaceState(null, '', location.pathname); await boot(); if ($('email')) { $('email').value = email; $('password').focus(); } toast('Password set. Sign in with it.'); } catch (x) { err.textContent = x.message; } });
+  box.replaceChildren(el('div', { class: 'authcard' }, el('div', { class: 'brand' }, el('span', { class: 'mark' }), el('span', { class: 'word' }, 'Signoff')), el('h1', {}, 'Choose a new password'), el('p', { class: 'sub' }, 'This link works once. Every device signed in to your account will be signed out.'), form));
+  setTimeout(() => $('fresh').focus(), 0);
+}
 function authScreen(mode = 'login') {
   $('app').hidden = true; const box = $('auth'); box.hidden = false; box.replaceChildren();
   const setup = me.needsSetup;
@@ -67,6 +76,7 @@ function authScreen(mode = 'login') {
     el('h1', {}, setup ? 'Set up Signoff' : signup ? 'Create your account' : 'Sign in to Signoff'),
     el('p', { class: 'sub' }, setup ? 'Create the first administrator. They can add approvers and viewers afterwards.' : signup ? 'New accounts can view runs, the policy and the audit log. An administrator can give you approval rights.' : 'Approvals are tied to your account and recorded in the audit log.'), form,
     setup || !me.signupOpen ? null : el('p', { class: 'sub' }, signup ? 'Already have an account? ' : 'New here? ', el('a', { href: '#', onclick: e => { e.preventDefault(); authScreen(signup ? 'login' : 'signup'); } }, signup ? 'Sign in' : 'Create an account')),
+    named ? null : el('p', { class: 'sub' }, 'Forgot your password? Ask an administrator for a reset link.'),
     setup ? null : el('p', { class: 'sub' }, 'Just looking? ', el('a', { href: '/#gate' }, 'Try the live gate, no sign-in needed.'))));
   setTimeout(() => $(named ? 'name' : 'email').focus(), 0);
 }
@@ -306,6 +316,15 @@ async function viewPolicy() {
 }
 
 /* ---------- team ---------- */
+/** Makes a one-time link and shows it under that person's row, ready to send to them. */
+async function resetLink(u, btn) {
+  btn.disabled = true;
+  try {
+    const { token, minutes } = await api(`/api/users/${u.id}/reset`, { method: 'POST' }), link = `${location.origin}${location.pathname}#reset=${token}`, row = btn.closest('tr');
+    row.parentNode.querySelectorAll('.linkrow').forEach(x => x.remove());
+    row.after(el('tr', { class: 'linkrow' }, el('td', { colspan: 4 }, el('p', {}, `Send this to ${u.name}. It works once, for ${minutes} minutes.`), el('div', { class: 'hashrow' }, el('input', { readonly: true, value: link, 'aria-label': `Reset link for ${u.email}`, onfocus: e => e.target.select() }), el('button', { class: 'btn primary sm', type: 'button', onclick: () => copy(link, 'Link copied') }, 'Copy')))));
+  } catch (x) { toast(x.message, true); } finally { btn.disabled = false; }
+}
 async function viewTeam() {
   const users = await api('/api/users');
   const err = el('p', { class: 'err', role: 'alert' });
@@ -315,7 +334,7 @@ async function viewTeam() {
     err, el('button', { class: 'btn primary', type: 'submit' }, 'Add person'));
   form.addEventListener('submit', async e => { e.preventDefault(); err.textContent = ''; try { await api('/api/users', { method: 'POST', body: { name: $('n').value, email: $('e').value, password: $('p').value, role: $('r').value } }); toast('Person added'); viewTeam(); } catch (x) { err.textContent = x.message; } });
   show(head('Team', 'Who can see, decide and manage. Every approval in the log carries the approver’s email.'),
-    el('div', { class: 'three' }, el('div', { class: 'card tight scroll' }, el('table', {}, el('thead', {}, el('tr', {}, ['Name', 'Email', 'Role', ''].map(h => el('th', {}, h)))), el('tbody', {}, users.map(u => el('tr', {}, el('td', {}, u.name), el('td', {}, u.email), el('td', {}, u.id === me.user.id ? el('span', { class: 'rule' }, u.role) : el('select', { 'aria-label': `Role for ${u.email}`, onchange: async e => { try { await api(`/api/users/${u.id}`, { method: 'PATCH', body: { role: e.target.value } }); toast('Role updated'); } catch (x) { toast(x.message, true); viewTeam(); } } }, ['viewer', 'approver', 'admin'].map(r => el('option', { value: r, selected: r === u.role }, r)))), el('td', {}, u.id === me.user.id ? el('span', { class: 'mute' }, 'you') : el('button', { class: 'btn sm', type: 'button', onclick: async () => { if (!confirm(`Remove ${u.email}? Their sessions end immediately.`)) return; try { await api(`/api/users/${u.id}`, { method: 'DELETE' }); toast('Removed'); viewTeam(); } catch (x) { toast(x.message, true); } } }, 'Remove'))))))), form));
+    el('div', { class: 'three team' }, el('div', { class: 'card tight scroll' }, el('table', {}, el('thead', {}, el('tr', {}, ['Name', 'Email', 'Role', ''].map(h => el('th', {}, h)))), el('tbody', {}, users.map(u => el('tr', {}, el('td', {}, u.name), el('td', {}, u.email), el('td', {}, u.id === me.user.id ? el('span', { class: 'rule' }, u.role) : el('select', { 'aria-label': `Role for ${u.email}`, onchange: async e => { try { await api(`/api/users/${u.id}`, { method: 'PATCH', body: { role: e.target.value } }); toast('Role updated'); } catch (x) { toast(x.message, true); viewTeam(); } } }, ['viewer', 'approver', 'admin'].map(r => el('option', { value: r, selected: r === u.role }, r)))), el('td', {}, u.id === me.user.id ? el('span', { class: 'mute' }, 'you') : el('div', { class: 'rowacts' }, el('button', { class: 'btn sm', type: 'button', onclick: e => resetLink(u, e.currentTarget) }, 'Reset link'), el('button', { class: 'btn sm', type: 'button', onclick: async () => { if (!confirm(`Remove ${u.email}? Their sessions end immediately.`)) return; try { await api(`/api/users/${u.id}`, { method: 'DELETE' }); toast('Removed'); viewTeam(); } catch (x) { toast(x.message, true); } } }, 'Remove')))))))), form));
 }
 
 /* ---------- command palette ---------- */
@@ -366,7 +385,7 @@ async function poll() {
   } catch { /* the next check tries again */ }
 }
 function route() { seen = ''; const h = location.hash.slice(1); view = VIEWS[h] ? h : 'overview'; firstPaint = true; document.title = `${NAV.find(n => n[0] === view)[1]} · Signoff`; deskActions = null; refresh(); }
-addEventListener('hashchange', route);
+addEventListener('hashchange', () => (resetToken() ? boot() : route()));
 addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('pal').classList.contains('on') ? palClose() : palOpen(); return; }
   if ($('pal').classList.contains('on')) {
@@ -397,6 +416,7 @@ async function boot() {
   }
   clearTimeout(slow);
   if (!me) return offlineScreen();
+  if (resetToken() && me.authEnabled && !me.needsSetup) return resetScreen(resetToken());
   if (!me.user) return authScreen();
   health = await api('/api/health').catch(() => null);
   scenarios = await api('/api/scenarios').catch(() => []);

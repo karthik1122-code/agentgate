@@ -47,7 +47,9 @@ Sign-in is on by default. The first visit shows a setup screen that creates the 
 
 Visitors can create their own account from the sign-in screen. Self-service accounts are always **viewers** (read only); an administrator raises the role under **Team**. Set `SIGNUP=off` to close sign-up.
 
-Lost the administrator password? Run `DATABASE_URL="..." npm run reset-admin` against the same database. It removes all accounts (runs and the audit log are kept), and the next visit shows the setup screen again.
+**Forgotten passwords.** An administrator opens **Team**, presses **Reset link** and sends the link on. It works once, for an hour, and signs that person out everywhere. The secret sits after the `#`, so it never reaches a server log, and only its hash is stored. If the only administrator is locked out, `DATABASE_URL="..." npm run reset-link -- you@example.com` prints a link for them. No email service is needed.
+
+To start again with no accounts, run `DATABASE_URL="..." npm run reset-admin`. It removes all accounts (runs and the audit log are kept), and the next visit shows the setup screen again.
 
 | Role | Can do |
 |---|---|
@@ -139,7 +141,7 @@ The Gemini path is covered by a test with a mocked API (request shape and result
 - Secret detection is regex-based. It catches common key and private-key shapes, not arbitrary secrets.
 - The ReDoS guard on patterns is a heuristic.
 - An email to an internal address can still carry sensitive content; the content check is the same regexes.
-- Accounts are email and password only: no email verification, password reset, SSO or two-factor yet. Lost passwords need an administrator to remove and re-add the person.
+- Accounts are email and password only: no email verification, SSO or two-factor yet. Reset links are passed on by an administrator, not emailed.
 - Login throttling and rate limits are in memory, so they reset on restart and are per server instance.
 - `AUTH=off` has no identity at all and must never be exposed publicly.
 - The agent example can use a real model (Gemini), but the adversarial suite uses scripted planners, so nothing here measures how often a real model falls for prompt injection.
