@@ -37,3 +37,7 @@ body.landing{background:#fff;color:#1b1140;font:400 17px/1.5 var(--sans);overflo
 @media (max-width:1000px){.nav{grid-template-columns:1fr auto}.nav nav{display:none}.head,.two,.bench,.desk{grid-template-columns:minmax(0,1fr)}.head p{justify-self:start}.gl{grid-template-columns:repeat(2,minmax(0,1fr))}.facts{grid-template-columns:repeat(2,1fr);gap:20px}.facts li{flex-direction:column;gap:4px}}
 @media (max-width:640px){.gl{grid-template-columns:minmax(0,1fr)}.gl li{padding-bottom:26px}.two dl div{grid-template-columns:minmax(0,1fr)}.foot .top{grid-template-columns:repeat(2,minmax(0,1fr))}.big{grid-column:1/-1}.landing h1{font-size:12.4vw}.answer{min-height:360px}.console{flex-direction:column;align-items:stretch;padding:14px 8px 8px;gap:12px}.cl{padding:0 12px}.cr{max-width:none}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+
+/* Big windows get a bigger page, not wider margins. */
+:root{--z:1}@media(min-width:1600px) and (min-height:820px){:root{--z:1.14}}@media(min-width:1840px) and (min-height:900px){:root{--z:1.24}}@media(min-width:2300px) and (min-height:1150px){:root{--z:1.55}}
+@media(min-width:1600px){.landing :is(.nav,h1,.sub,.console,.facts,.sec,.log .in,.foot .top,.fine,.end .card){zoom:var(--z)}.landing .hero{height:100svh}}

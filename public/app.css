@@ -105,7 +105,7 @@ details summary{cursor:pointer;color:var(--mute);font-size:13px}details summary:
 /* runs and timeline */
 .chain,.train{margin-bottom:6px}
 ol.tl{display:grid;gap:12px;margin-top:10px}
-.tl li{padding:12px 14px;border-left:4px solid var(--line2);background:var(--bg);border-radius:0 4px 4px 0;display:grid;gap:6px}
+.tl li{padding:12px 14px;border-left:4px solid var(--line2);background:var(--bg);border-radius:0 4px 4px 0;display:grid;grid-template-columns:minmax(0,1fr);gap:6px;overflow-wrap:anywhere}
 .tl li.e-executed,.tl li.e-allow{border-color:var(--allow)}.tl li.e-denied,.tl li.e-deny{border-color:var(--deny)}.tl li.e-approve{border-color:var(--hold)}
 .tl h4{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px}.tl p{color:var(--mute);font-size:13.5px}
 .log{font:400 12px/1.7 var(--mono);color:var(--mute);margin-top:8px;overflow-x:auto;white-space:nowrap}
