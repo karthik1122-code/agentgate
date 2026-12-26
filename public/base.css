@@ -1,10 +1,16 @@
 /* Signoff: shared tokens and parts. Violet and white, with coral for one thing only: a call that waits for a person.
    Green and red appear only for allow and deny. No inline styles anywhere: the CSP forbids them. */
+@font-face{font-family:'Open Runde';font-weight:400;font-display:swap;src:url(/open-runde-400.woff2) format('woff2')}
+@font-face{font-family:'Open Runde';font-weight:400;font-display:swap;src:url(/open-runde-symbols-400.woff2) format('woff2');unicode-range:U+20B9,U+2190-2193,U+21B5,U+2318,U+2713}
+@font-face{font-family:'Open Runde';font-weight:500;font-display:swap;src:url(/open-runde-500.woff2) format('woff2')}
+@font-face{font-family:'Open Runde';font-weight:500;font-display:swap;src:url(/open-runde-symbols-500.woff2) format('woff2');unicode-range:U+20B9,U+2190-2193,U+21B5,U+2318,U+2713}
+@font-face{font-family:'Open Runde';font-weight:600;font-display:swap;src:url(/open-runde-600.woff2) format('woff2')}
+@font-face{font-family:'Open Runde';font-weight:600;font-display:swap;src:url(/open-runde-symbols-600.woff2) format('woff2');unicode-range:U+20B9,U+2190-2193,U+21B5,U+2318,U+2713}
 :root{color-scheme:light;
 --bg:#fbfaff;--panel:#ffffff;--panel2:#f3efff;--raise:#ffffff;--line:#e6e0f7;--line2:#d0c6ee;
 --ink:#1b1140;--mute:#5f5880;--faint:#6c6590;--brand:#5a34e6;--on-brand:#ffffff;
 --allow:#1c7448;--allow-soft:#e4f3ea;--hold:#ff5470;--hold-ink:#b2361a;--hold-soft:#fff0eb;--on-hold:#3a0e04;--deny:#b42a2a;--deny-soft:#fbe9e8;
---display:'Schibsted Grotesk',system-ui,sans-serif;--sans:'Schibsted Grotesk',system-ui,-apple-system,'Segoe UI',sans-serif;--mono:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
+--display:'Open Runde',system-ui,sans-serif;--sans:'Open Runde',system-ui,-apple-system,'Segoe UI',sans-serif;--mono:'Geist Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
 --tape:linear-gradient(var(--hold),var(--hold))}
 :root[data-theme=dark]{color-scheme:dark;
 --bg:#0f0a22;--panel:#171030;--panel2:#201742;--raise:#241a4a;--line:#2b2054;--line2:#403273;
