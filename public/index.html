@@ -16,7 +16,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/icon.svg">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Schibsted+Grotesk:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400..500&display=swap">
 <link rel="stylesheet" href="/base.css">
 <link rel="stylesheet" href="/landing.css">
 </head>
@@ -30,7 +30,7 @@
     <nav aria-label="Page sections"><a href="#gate">Try a call</a><a href="#runs">The log</a><a href="#policy">Rules</a><a href="#limits">Limits</a></nav>
     <a class="pill sm" href="/app">Open dashboard</a>
   </header>
-  <h1>Agents ask first. <em>You sign off.</em></h1>
+  <h1 data-ty="press">Agents ask first. <em>You sign off.</em></h1>
   <p class="sub" data-first>Every tool call is checked against rules you can read. Safe ones run. Risky ones wait for you to press the key.</p>
   <div class="console" id="console" data-first><div class="cl"><span class="who">agent</span><span class="cmd" id="c-cmd"></span></div><div class="cr" id="c-out" aria-live="polite"></div></div>
   <button class="redkey" id="redkey" type="button" aria-label="Press the red key to approve the waiting call" disabled></button>
@@ -38,8 +38,17 @@
 
 <ul class="facts" aria-label="Measured results" data-group><li><b>44</b><span>attacks written against it</span></li><li><b>0</b><span>of them ran</span></li><li><b>12</b><span>normal calls tried</span></li><li><b>0</b><span>wrongly refused</span></li></ul>
 
+<section class="atk" id="attacks" aria-labelledby="atk-h">
+  <div class="pin">
+    <h2 id="atk-h" data-ty="stamp">I attacked it 44 times.<br><em>Not one got through.</em></h2>
+    <ol class="drum" id="drum" aria-label="Every call I tried, in order"></ol>
+    <div class="verdict"><div class="bigkey" id="bigkey" role="img" aria-label="The answer to each call"></div><p class="trick" id="d-trick"></p><p class="why" id="d-why"></p></div>
+    <dl class="tally"><div class="t-no"><dt>refused</dt><dd id="n-deny">0</dd></div><div class="t-you"><dt>waiting for a person</dt><dd id="n-approve">0</dd></div><div class="t-yes"><dt>normal calls allowed</dt><dd id="n-allow">0</dd></div></dl>
+  </div>
+</section>
+
 <section class="sec" id="gate" data-state="idle" aria-labelledby="gate-h">
-  <header class="head"><h2 id="gate-h">Write your own call.<br><em>See what it decides.</em></h2><p>This is the same rules engine the dashboard uses, answering live. Try to get something past it.</p></header>
+  <header class="head"><h2 id="gate-h" data-ty="typed">Write your own call.<br><em>See what it decides.</em></h2><p>This is the same rules engine the dashboard uses, answering live. Try to get something past it.</p></header>
   <div class="bench">
     <div class="call">
       <label for="tool">Tool</label><select id="tool"></select>
@@ -61,7 +70,7 @@
 
 <section class="log" id="runs" aria-labelledby="runs-h">
   <div class="in">
-    <header class="head"><h2 id="runs-h">Change one record.<br><em>The rest stop matching.</em></h2><p>Each record carries the fingerprint of the one before it. Pick an agent, open any record, edit it, and check the chain.</p></header>
+    <header class="head"><h2 id="runs-h" data-ty="link">Change one record.<br><em>The rest stop matching.</em></h2><p>Each record carries the fingerprint of the one before it. Pick an agent, open any record, edit it, and check the chain.</p></header>
     <div class="tabs" id="scn-tabs" role="tablist" aria-label="Scripted agents"></div>
     <div class="runbar"><label class="check"><input type="checkbox" id="auto-approve" checked> A person signs off held calls</label><span class="mono" id="run-meta"></span></div>
     <div class="trainwrap" id="train-wrap"><div class="train-empty">Loading a run…</div></div>
@@ -76,25 +85,25 @@
 </section>
 
 <section class="sec" id="policy" aria-labelledby="policy-h">
-  <header class="head"><h2 id="policy-h">The rules are a file.<br><em>Anyone can read it.</em></h2><p>When several rules match, deny beats approve, and approve beats allow. When none match, the answer is no.</p></header>
-  <div class="ptable-wrap"><table class="ptable"><thead><tr><th>Rule</th><th>When</th><th>Decision</th><th>Why</th></tr></thead><tbody id="rules"></tbody></table></div>
+  <header class="head"><h2 id="policy-h" data-ty="keys">The rules are a file.<br><em>Anyone can read it.</em></h2><p>When several rules match, deny beats approve, and approve beats allow. When none match, the answer is no.</p></header>
+  <div class="caps" id="rules"><div data-effect="deny"><h3>Never</h3></div><div data-effect="approve"><h3>Ask me first</h3></div><div data-effect="allow"><h3>Go ahead</h3></div></div>
   <p class="pfoot mono" id="pfoot"></p>
 </section>
 
 <section class="sec" id="guarantees" aria-labelledby="g-h">
-  <header class="head"><h2 id="g-h">Six promises,<br><em>each with a test</em></h2><p>The tests are in the repository. Run them with <code>npm test</code>.</p></header>
-  <ul class="gl" data-group>
-    <li><h3>Unknown means no</h3><p>A call no rule covers is refused. Unknown tools and odd arguments are stopped before the rules even run.</p></li>
-    <li><h3>It judges what will run</h3><p>Paths like <code>workspace/%2e%2e/secrets</code> are worked out first, so a disguise doesn't pass as harmless text.</p></li>
-    <li><h3>One signature, one call</h3><p>You sign a fingerprint. If the call changes after you looked, the signature is refused.</p></li>
-    <li><h3>Two people, and a clock</h3><p>Whoever started a run can't sign its calls. A waiting call expires after 15 minutes.</p></li>
-    <li><h3>A crash can't refund twice</h3><p>Restart the server halfway through and the run continues once, not twice.</p></li>
-    <li><h3>Edits show</h3><p>Changing, deleting or reordering records breaks the chain, as you can check above.</p></li>
+  <header class="head"><h2 id="g-h" data-ty="decode">Six promises,<br><em>each with a test</em></h2><p>The tests are in the repository. Run them with <code>npm test</code>.</p></header>
+  <ul class="pr">
+    <li id="p1" class="c-lilac"><div class="act" aria-hidden="true"><span class="odd">delete_database</span><span class="no">No</span></div><h3>Unknown means no</h3><p>A call no rule covers is refused. Unknown tools and odd arguments are stopped before the rules even run.</p></li>
+    <li id="p2" class="c-dark"><div class="act" aria-hidden="true"><span class="path">workspace/%2e%2e/secrets</span></div><h3>It judges what will run</h3><p>Paths are worked out first, so a disguise doesn't pass as harmless text.</p></li>
+    <li id="p3" class="c-blush"><div class="act" aria-hidden="true"><span class="amt">₹500</span><span class="fp">7a4c 91e0</span><svg class="sig" viewBox="0 0 200 48"><path pathLength="1" d="M4 34c14-26 26-30 26-14 0 14-14 20-12 8 3-14 24-18 28-6 3 9-6 14-8 6-2-10 14-14 22-8 6 5-2 14 6 14 10 0 10-16 20-16 8 0 2 14 10 14 12 0 14-26 26-28 10-2 4 26 12 28 12 3 18-20 30-18"/></svg></div><h3>One signature, one call</h3><p>You sign a fingerprint. If the call changes after you looked, the signature is refused.</p></li>
+    <li id="p4" class="c-violet"><div class="act" aria-hidden="true"><svg class="ring" viewBox="0 0 120 120"><circle cx="60" cy="60" r="52"/><circle class="go" cx="60" cy="60" r="52" pathLength="1"/></svg><span class="clock">15:00</span></div><h3>Two people, and a clock</h3><p>Whoever started a run can't sign its calls. A waiting call expires after 15 minutes.</p></li>
+    <li id="p5" class="c-mint"><div class="act" aria-hidden="true"><span class="st">Refunding ₹500</span><span class="track"><i class="fill"></i></span><span class="paid">Times paid: <b class="once">1</b></span></div><h3>A crash can't refund twice</h3><p>Restart the server halfway through and the run continues once, not twice.</p></li>
+    <li id="p6" class="c-lilac"><div class="act" aria-hidden="true"><i class="lk"></i><i class="lk"></i><i class="lk"></i><i class="lk"></i><i class="lk"></i><i class="lk"></i></div><h3>Edits show</h3><p>Changing, deleting or reordering records breaks the chain, as you can check above.</p></li>
   </ul>
 </section>
 
 <section class="sec two" id="limits" aria-labelledby="l-h">
-  <header class="head"><h2 id="l-h">What it<br><em>doesn't do</em></h2></header>
+  <header class="head"><h2 id="l-h" data-ty="wall">What it<br><em>doesn't do</em></h2></header>
   <dl data-group>
     <div><dt>The tools are simulated</dt><dd>No email is sent, no money moves and no command runs. The point is the decision.</dd></div>
     <div><dt>The agents are scripts</dt><dd>Five scripted agents drive it. A real model can plan calls in the example, but how often one is tricked isn't measured.</dd></div>
@@ -105,7 +114,7 @@
 
 <section class="end">
   <div class="frame" data-frame><div class="pic"><img data-pic src="/keys.webp" width="2080" height="1300" alt="" loading="lazy"></div>
-    <div class="card"><h2 id="b-h">Run it yourself</h2><div class="code"><pre id="run-code">git clone https://github.com/karthik1122-code/agentgate
+    <div class="card"><h2 id="b-h" data-ty="sign">Run it yourself</h2><div class="code"><pre id="run-code">git clone https://github.com/karthik1122-code/agentgate
 cd agentgate &amp;&amp; npm ci
 AUTH=off npm start</pre><button id="copy-code" type="button">Copy</button></div><p>AUTH=off is a local demo with no sign-in. A deployed copy uses accounts and a Postgres database.</p></div></div>
 </section>
@@ -113,11 +122,11 @@ AUTH=off npm start</pre><button id="copy-code" type="button">Copy</button></div>
 
 <footer class="foot">
   <div class="top">
-    <p class="big">Nothing runs<br><em>until it's cleared.</em></p>
+    <p class="big" data-ty="clear">Nothing runs<br><em>until it's cleared.</em></p>
     <nav aria-label="Product"><b>Product</b><a href="/app">Dashboard</a><a href="#gate">Try a call</a><a href="#runs">The log</a><a href="#policy">Rules</a></nav>
     <nav aria-label="Project"><b>Project</b><a href="https://github.com/karthik1122-code/agentgate">Source code</a><a href="#guarantees">What is tested</a><a href="#limits">Limits</a><a href="https://karthikuppari.vercel.app/">Built by Karthik Uppari</a></nav>
   </div>
-  <div class="sign"><div class="wordmark" aria-hidden="true">Signoff</div><canvas id="pad" aria-hidden="true"></canvas><div class="signline"><span id="pad-tip">Sign here with your pointer. Nothing is saved.</span><button id="pad-clear" type="button" hidden>Clear</button></div></div>
+  <div class="sign"><div class="wordmark" aria-hidden="true">×</div><canvas id="pad" aria-hidden="true"></canvas><div class="signline"><span id="pad-tip">Sign here with your pointer. Nothing is saved.</span><button id="pad-clear" type="button" hidden>Clear</button></div></div>
 </footer>
 <script src="/landing.js" type="module"></script>
 </body>

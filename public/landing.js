@@ -1,5 +1,7 @@
 import { reveal, animate, inView, still } from '/reveal.js';
 import { renderTrain, describeEvent } from '/train.js';
+import { drum } from '/drum.js';
+import { promises } from '/promises.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
@@ -31,7 +33,7 @@ const gate = $('gate');
 let meta = null, seq = 0, lastCheck = null;
 const setState = v => { gate.dataset.state = v; const h = $('v-human'); h.hidden = v !== 'hold'; if (v === 'hold') { h.replaceChildren(pen(() => { say('Approved', `Signed. The signature covers call ${lastCheck.hash.slice(0, 8)} and nothing else. The rules are checked once more when it runs.`); setState('approved'); }, () => { say('Refused', 'A person said no. The call never runs, and the agent is told so.'); setState('deny'); })); } };
 const say = (word, reason) => { $('v-word').textContent = word; if (reason !== undefined) $('v-reason').textContent = reason; };
-const clearHits = () => document.querySelectorAll('#rules tr.hit').forEach(r => r.classList.remove('hit'));
+const clearHits = () => document.querySelectorAll('#rules .hit').forEach(r => r.classList.remove('hit'));
 const NS = 'http://www.w3.org/2000/svg';
 const svg = (box, d) => { const n = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path'); n.setAttribute('viewBox', box); n.setAttribute('aria-hidden', 'true'); p.setAttribute('d', d); p.setAttribute('pathLength', '1'); n.append(p); return n; };
 
@@ -56,7 +58,7 @@ function showVerdict(r) {
   if (r.stage === 'validation') rules.append(el('span', 'rule', 'argument check'));
   else if (r.default) rules.append(el('span', 'rule', 'no rule matched, so no'));
   else for (const x of r.rules) rules.append(el('span', 'rule', `${x.id}: ${x.effect}`));
-  clearHits(); for (const x of r.rules || []) { const row = document.querySelector(`#rules tr[data-id="${x.id}"]`); if (row) row.classList.add('hit'); }
+  clearHits(); for (const x of r.rules || []) { const row = document.querySelector(`#rules [data-id="${x.id}"]`); if (row) row.classList.add('hit'); }
   if (r.canonical) { $('v-canon').textContent = JSON.stringify(r.canonical, null, 2); $('v-hash').textContent = r.hash; $('v-facts').hidden = false; } else $('v-facts').hidden = true;
 }
 
@@ -125,14 +127,13 @@ const OPS = { eq: '=', neq: '≠', gt: '>', gte: '≥', lt: '<', lte: '≤', in:
 const val = v => (Array.isArray(v) ? `[${v.join(', ')}]` : typeof v === 'string' ? `"${v}"` : String(v));
 const when = w => (!w ? 'always' : Object.entries(w).map(([k, c]) => (k === 'anyOf' ? c.map(when).join(' or ') : k === 'not' ? `not (${when(c)})` : Object.entries(c).map(([op, a]) => `${k} ${OPS[op] || op} ${val(a)}`).join(' and '))).join(' and '));
 function drawPolicy() {
-  const tb = $('rules'); tb.replaceChildren();
-  for (const r of meta.policy.rules) {
-    const tr = el('tr'); tr.dataset.id = r.id;
-    const tag = el('span', `tag t-${r.effect}`, r.effect);
-    const c1 = el('td'); c1.append(el('code', '', r.id));
-    tr.append(c1, el('td', 'when', `${[].concat(r.tool).join(', ')}${r.when ? `: ${when(r.when)}` : ''}`), (() => { const c = el('td'); c.append(tag); return c; })(), el('td', '', r.reason));
-    tb.append(tr);
-  }
+  const box = $('rules'); box.querySelectorAll('.cap').forEach(c => c.remove());
+  meta.policy.rules.forEach((r, i) => {
+    const b = el('button', 'cap'); b.type = 'button'; b.dataset.id = r.id; b.setAttribute('aria-expanded', 'false'); b.style.setProperty('--i', i);
+    b.append(el('span', 'cap-r', r.reason), el('code', 'cap-w', `${[].concat(r.tool).join(', ')}${r.when ? `: ${when(r.when)}` : ''}`));
+    b.addEventListener('click', () => b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true')));
+    box.querySelector(`[data-effect="${r.effect}"]`).append(b);
+  });
   const l = meta.policy.limits || {};
   $('pfoot').textContent = `Fingerprint of this file: ${meta.policyHash.slice(0, 8)}. When no rule matches: ${meta.policy.default}.`;
 }
@@ -223,7 +224,7 @@ $('copy-code').addEventListener('click', async () => {
 })();
 
 /* ---------- start ---------- */
-reveal();
+reveal(); drum(); promises();
 (async function start() {
   try { meta = await api('/api/play/meta'); }
   catch (e) { $('v-reason').textContent = `Could not reach the server: ${e.message}`; $('train-wrap').replaceChildren(el('div', 'train-empty', 'The server did not answer, so there is no run to show.')); return; }
